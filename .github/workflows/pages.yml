@@ -39,6 +39,7 @@ jobs:
           node scripts/test-pwa-worker.cjs
           node --experimental-default-type=module scripts/test-quick-timer.mjs
           node --experimental-default-type=module scripts/test-local-timers.mjs
+          node --experimental-default-type=module scripts/test-state.mjs
           node --experimental-default-type=module scripts/test-standalone-store.mjs
           node scripts/test-recent-timers.mjs
           node --experimental-default-type=module scripts/test-browser-alarms.mjs
