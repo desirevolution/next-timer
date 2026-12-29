@@ -1,7 +1,6 @@
 package client
 
 import (
-	"strings"
 	"testing"
 	"time"
 
@@ -118,19 +117,17 @@ func TestTUISelectedTimerVsPrimary(t *testing.T) {
 	}
 }
 func TestTUIUrgentColorAndPaused(t *testing.T) {
-	now := time.Now()
-	tm := protocol.TimerView{Name: "Kaffee", Status: "running", DeadlineMS: now.Add(8 * time.Second).UnixMilli(), DurationMS: 60000}
-	var b strings.Builder
-	drawTimer(&b, tm, now, 90, true)
-	if !strings.Contains(b.String(), "\x1b[1;31m") {
-		t.Fatal("no red warning for last 10s")
+	m := sampleTUI()
+	tm := m.snap.Timers[0]
+	tm.DeadlineMS = m.now.Add(8 * time.Second).UnixMilli()
+	p := palette(m)
+	if timerStyle(m, p, tm).Render("x") != p.red.Render("x") {
+		t.Fatal("no urgency")
 	}
-	b.Reset()
 	tm.Status = "paused"
 	tm.RemainingMS = 8000
-	drawTimer(&b, tm, now, 90, true)
-	if strings.Contains(b.String(), "\x1b[1;31m") {
-		t.Fatal("paused countdown should not indicate active urgency")
+	if timerStyle(m, p, tm).Render("x") != p.amber.Render("x") {
+		t.Fatal("paused should be amber")
 	}
 }
 

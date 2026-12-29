@@ -1,0 +1,17 @@
+# R6.5 – Adaptive TUI layout
+
+Based on R6.4 and the approved NextTimer TUI B design; implements TUI 1–7 and 10, and the dashboard portion of K4 in the R5–R7 v1.2 specification.
+
+- A single cell-bounded layout replaces the old framed panels and separate compact dashboard. At >=72 columns and >=8 usable body rows, the countdown uses approximately 60% of the width, with other timers above favorites on the right. Else sections stack vertically. At small sizes, the active list receives priority; the clock falls back to text when block glyphs do not fit. The logo is omitted at narrow widths.
+- Fullscreen and dashboard share the clock, status, progress and duration renderer. Header, status line, transient message, lists and dialog borders have explicit row budgets. User names are sanitized only for display and shortened by terminal-cell width rather than rune count. The underlying data and ID used for control are unchanged.
+- Running timers are ordered by remaining time (then creation time and ID), paused timers last by creation time and ID. Local and server times use their own clock domains. With no running timer, the dashboard displays the oldest paused timer. Compact watch and server focus are unchanged. The displayed automatic main timer is omitted from the other-timer list; explicit list selection remains by ID. With enough space, other timers show a second progress row.
+- Favorites follow snapshot group order and intra-group order, with ungrouped entries last. Assigned 1–9/0 shortcuts remain independent from list order. Navigation and rendering use the same order, with a window that keeps the selected entry visible; selection is preserved by favorite ID after a reordered snapshot. An idle dashboard previews the selected favorite and exposes repeat when available.
+- The palette supports dark/light backgrounds (Bubble Tea background response, COLORFGBG fallback, then dark default), terminal profile downsampling and NO_COLOR. Mint = running, amber = paused/offline, red = urgent/finished, cyan = local. Text/symbols and selection markers do not depend on color.
+- Contextual one-line key hints stay separate from transient error messages. Errors clear after six seconds; connection state remains visible. Scrollable help supports arrows, j/k, Home/End and Page Up/Down. Only dialogs have rounded outlines. No new dependencies, server routes, settings or data migration.
+- R6.6 still covers the new F/S bindings, fixed/manual focus, adjustment dialog, input history/live validation and completion behavior. The old W/X bindings and direct CLI exit semantics remain unchanged in this phase.
+
+## Verification
+
+Go tests, vet, race tests, module tidy check, both binary builds. The model tests measure rendered ANSI-aware cell widths and heights across 160x45, 120x32, 80x24, 72x19, 60x16, 40x12 and smaller stress sizes in both languages and both palettes; they cover eight grouped favorites, three timers, Unicode, help scrolling, preserved selection, ungrouped/paused cases, NO_COLOR, transient errors and 168-hour clocks. The real Linux PTY test (scripts/test-r65-tui.py) checks resize through the same six sizes, an unassigned local favorite, help, new dialog and safe exit. Existing R6.2/R6.3/R6.4 real-process regressions remain part of the verification.
+
+Physical terminal fonts/background detection, Windows, macOS and Docker remain untested. Extremely tiny terminal sizes cannot show all content simultaneously; actions remain available through keyboard navigation. There is no GitHub publication.

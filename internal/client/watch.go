@@ -39,23 +39,6 @@ func watchArgs(args []string) (string, bool, error) {
 	return selector, compact, nil
 }
 
-func progressBar(fraction float64, width int) string {
-	if width < 8 {
-		width = 8
-	}
-	if width > 72 {
-		width = 72
-	}
-	if fraction < 0 {
-		fraction = 0
-	}
-	if fraction > 1 {
-		fraction = 1
-	}
-	done := int(float64(width)*fraction + 0.5)
-	return "[" + strings.Repeat("█", done) + strings.Repeat("░", width-done) + "]"
-}
-
 // A compact watch is a single changing line on a terminal and newline-delimited
 // human-readable observations on a pipe. Names are data, not terminal commands.
 func terminalWidth() int {

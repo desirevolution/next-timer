@@ -55,7 +55,7 @@ func TestOverviewPanelsAndHighlightedSelection(t *testing.T) {
 	m := sampleTUI()
 	m.section = favoritesSection
 	body := renderTUI(m)
-	for _, part := range []string{"FAVORITEN", "WEITERE TIMER", "COUNTDOWN", "Kaffee", "1", "2"} {
+	for _, part := range []string{"FAVORITEN", "WEITERE TIMER", "Kaffee", "Workshop", "1", "0"} {
 		if !strings.Contains(body, part) {
 			t.Fatalf("panel missing %q", part)
 		}

@@ -136,6 +136,12 @@ Server timer IDs are opaque random strings (16 lowercase Base32 characters). A s
 
 `--local` opens a local dashboard or starts an explicit duration only. Commands accessing server favorites or server timers are rejected without a network request. In a connected dashboard, browser-only favorites can still be started locally. Exiting a directly started server timer session attempts to stop only its own timer, provided the server state is reachable. If unreachable, the CLI reports that the timer may still be running. `resume` without a selector resumes the only paused timer; if there are several, specify an ID.
 
+### Adaptive terminal dashboard
+
+The dashboard uses a borderless layout with a countdown on the left and other timers and grouped favorites on the right when the terminal is at least 72 columns wide and has enough rows. Narrow windows stack the sections. The display calculates its available cells before choosing the clock size; small windows use a text clock. Running timers sort by remaining time, paused timers follow; if all are paused, the oldest paused timer is displayed in the dashboard. Compact Watch still tracks running timers only automatically.
+
+Favorites are grouped in web order, ungrouped entries last. Tab switches lists; up/down or j/k select entries (including favorites without a shortcut). Enter starts the selected favorite or opens the selected timer. Help (`?`) scrolls with up/down, j/k, Home/End or Page Up/Down. Escape closes the help. The client follows terminal background information when available; NO_COLOR disables explicit colors. Error messages appear above the key hints and clear after six seconds.
+
 ### Language and compact watch
 
 The terminal client uses the system locale in this order: `LC_ALL`, `LC_MESSAGES`, `LANG`. German locales use German; other or unset locales fall back to English. Override with `nexttimer --lang de …` or `nexttimer --lang en …` (before the command). Command names, flags, timer names, favorite groups and API values are unchanged. Human-readable list headers and status words follow the chosen language; use an explicit language when consuming text output in scripts. No JSON/NDJSON watch format is provided. Known server errors are translated for the client; operating-system errors and unknown upstream diagnostics may retain their original wording.
