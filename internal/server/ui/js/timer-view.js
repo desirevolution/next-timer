@@ -78,7 +78,7 @@ export function createTimerView({$,L,STANDALONE,esc,fmt,durationLabel,button,rem
     if (timers.length === 0) $('others-section').open = false;
     else if (previousOtherCount === 0) $('others-section').open = true;
     previousOtherCount = timers.length;
-    const key=JSON.stringify(timers.map(t=>[t.id,t.name,t.local,t.status]));
+    const key=JSON.stringify([document.documentElement.lang,timers.map(t=>[t.id,t.name,t.local,t.status])]);
     if(key===renderedTimerKey)return;
     renderedTimerKey=key;
     const previous=list.querySelector('.timer-menu[open]');

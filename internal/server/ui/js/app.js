@@ -1,15 +1,15 @@
-import {createStateSync} from './state.js?v=52';
-import {createTimerView} from './timer-view.js?v=52';
-import {createFavoritesView} from './favorites.js?v=52';
-import {initProgressSettings} from './settings.js?v=52';
-import {initDisplayMode} from './display-mode.js?v=52';
-import {initShortcuts} from './shortcuts.js?v=52';
-import {RecentTimers} from './recent-timers.js?v=52';
-import {enableFavoriteSorting} from './favorite-sort.js?v=52';
-import {createStandaloneAPI} from './standalone-store.js?v=52';
-import {LocalTimers, durationMilliseconds, formatDurationText, parseAdjustment, adjustmentRemaining} from './local-timers.js?v=52';
-import {parseQuickTimer,parseQuickInput} from './quick-timer.js?v=52';
-import {alertFinished, initBrowserAlarms, getDefaults, saveDefaults, permission, requestNotifications, unlockAudio, playFinishSound} from './alerts.js?v=52';
+import {createStateSync} from './state.js?v=53';
+import {createTimerView} from './timer-view.js?v=53';
+import {createFavoritesView} from './favorites.js?v=53';
+import {initProgressSettings} from './settings.js?v=53';
+import {initDisplayMode} from './display-mode.js?v=53';
+import {initShortcuts} from './shortcuts.js?v=53';
+import {RecentTimers} from './recent-timers.js?v=53';
+import {enableFavoriteSorting} from './favorite-sort.js?v=53';
+import {createStandaloneAPI} from './standalone-store.js?v=53';
+import {LocalTimers, durationMilliseconds, formatDurationText, parseAdjustment, adjustmentRemaining} from './local-timers.js?v=53';
+import {parseQuickTimer,parseQuickInput} from './quick-timer.js?v=53';
+import {alertFinished, initBrowserAlarms, getDefaults, saveDefaults, permission, requestNotifications, unlockAudio, playFinishSound} from './alerts.js?v=53';
 
 const $ = id => document.getElementById(id);
 const STANDALONE = document.documentElement.dataset.mode === 'standalone';
@@ -187,8 +187,7 @@ async function moveGroup(name, delta) {
 async function timerControl(id, action, deltaText) {
   const delta=action==='adjust'?(typeof deltaText==='number'?deltaText:parseAdjustment(deltaText||'+1m')):0;
   if(id.startsWith('local-')) {
-    localTimers.control(id,action,delta);
-    return;
+    return localTimers.control(id,action,delta);
   }
   if(action==='adjust') {
     const normalized=(delta<0?'-':'+')+formatDurationText(Math.abs(delta));
@@ -319,22 +318,27 @@ for (const prefix of ['timer-','edit-','global-']) $(prefix+'volume').addEventLi
   $(prefix+'volume-label').value=`${$(prefix+'volume').value} %`;
 });
 showGlobalDefaults();profileForm('timer-');profileForm('edit-');
+window.addEventListener('storage',event=>{
+  if(event.key!=='nexttimer.browser-alarm-defaults.v1')return;
+  showGlobalDefaults();
+  for(const prefix of ['timer-','edit-'])if(!$(prefix+'alarm-custom').checked)profileForm(prefix);
+});
+
 // The idle repeat label is dynamic (name/duration); update it immediately
 // when the user switches between German and English.
-$('language-select')?.addEventListener('change',()=>requestAnimationFrame(draw));
-window.addEventListener('languagechange',()=>requestAnimationFrame(draw));
+window.addEventListener('nexttimer-languagechange',()=>requestAnimationFrame(()=>{draw();drawRecent();}));
 async function startTimer(duration,name,templateId,options={}){
   const fav=templateId?(current.templates||[]).find(f=>f.id===templateId):null;
   if(templateId&&!fav) throw Error('Favorit nicht gefunden.');
   const config=fav?{browser_only:STANDALONE||!!fav.browser_only,notify:fav.notify!==false,sound:fav.sound!==false,alarm:fav.alarm??null}:{...options,browser_only:STANDALONE||!!options.browser_only};
   const started=config.browser_only
-    ? localTimers.start(fav?fav.name:name,fav?fav.duration:duration,config)
+    ? await localTimers.start(fav?fav.name:name,fav?fav.duration:duration,config)
     : await mutate('/timers','POST',fav?{template_id:templateId}:{duration,name,...config});
   // A successful start is recorded with its own configuration, independent of
   // future edits or deletion of the originating favorite.
   // The server saves global starts for all connected clients; only browser-only
   // starts need to be recorded here in localStorage.
-  if(config.browser_only)recentTimers.add({duration:fav?fav.duration:duration,name:fav?fav.name:name,
+  if(config.browser_only)await recentTimers.add({duration:fav?fav.duration:duration,name:fav?fav.name:name,
     options:config});
   if(config.browser_only) drawRecent();
   // An intentional new start must take precedence over an older pinned timer,
@@ -379,6 +383,14 @@ function drawRecent() {
   const markup=entries.map((entry,i)=>`<button type="button" class="recent-entry${recentIndex===i?' selected':''}" data-recent-index="${i}" aria-label="${esc(L('Timer {name} erneut starten',{name:entry.name||durationLabel(entry.duration)}))}"><span class="recent-entry-name" data-i18n-ignore>${esc(entry.name||L('Ohne Namen'))}</span><span class="recent-entry-duration">${esc(durationLabel(entry.duration))}</span><span class="recent-entry-play" aria-hidden="true">${icon('play')}</span></button>`).join('');
   if(markup!==recentMarkup){list.innerHTML=markup;recentMarkup=markup;}
 }
+window.addEventListener('storage',event=>{
+  if(event.key!=='nexttimer.recent-timers.v1')return;
+  recentTimers.refresh();
+  if(recentChoice){
+    recentIndex=recentEntries().findIndex(entry=>JSON.stringify([entry.duration,entry.name,entry.options])===JSON.stringify([recentChoice.duration,recentChoice.name,recentChoice.options]));
+  }
+  drawRecent();
+});
 function closeRecent() {recentOpen=false;drawRecent();}
 function resetRecentSelection(){recentIndex=-1;recentChoice=null;updateQuickOptions();}
 // The input shows the stored duration in its canonical notation, not the raw
@@ -413,7 +425,7 @@ $('recent-list').addEventListener('click',async event=>{
   }
 });
 $('recent-clear').addEventListener('click',async()=>{
-  recentTimers.clear();
+  await recentTimers.clear();
   if(!STANDALONE){try{await mutate('/recent','DELETE');}catch(e){message(e.message,true);}}
   closeRecent();resetRecentSelection();
 });
@@ -728,11 +740,9 @@ if(STANDALONE){
       const data=standaloneStore.importBackup(raw);
       confirmAction({title:'Sicherung wiederherstellen?',description:'Alle vorhandenen lokalen Favoriten und Timer werden durch diese Sicherung ersetzt.',label:'Wiederherstellen',danger:true,run:async()=>{
         try{
-          standaloneStore.replaceFavorites(data.favorites);
-          recentTimers.replace(raw.recent || []);
-          localTimers.restoreLastFinished(raw.last_finished??null);
-          localStorage.setItem('nexttimer.local-timers.v1',JSON.stringify(data.timers));
-          localTimers.timers=localTimers.read();
+          await standaloneStore.replaceFavorites(data.favorites);
+          await recentTimers.replace(raw.recent || []);
+          await localTimers.replace(data.timers,raw.last_finished??null);
           await reload();backupStatus('Sicherung importiert.');
         }catch(error){backupStatus(error.message,true);}
       }});

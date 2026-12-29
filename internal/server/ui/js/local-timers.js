@@ -1,3 +1,5 @@
+import {runExclusive} from './browser-lock.js?v=53';
+
 // Local timers deliberately do not sync with NextTimer's Go service or AWTRIX.
 // Wall-clock deadlines survive reloads. Browsers cannot guarantee background alarms.
 const KEY = 'nexttimer.local-timers.v1';
@@ -55,6 +57,16 @@ export function adjustmentRemaining(duration,remain,delta) {
   return next;
 }
 
+// Use the same shape check for reload and for import, so an accepted backup
+// cannot silently disappear (or render invalid timers) on the next reload.
+export function validStoredTimer(t){
+  return !!t&&typeof t.id==='string'&&t.id.startsWith('local-')&&
+    typeof t.name==='string'&&['running','paused','finished'].includes(t.status)&&
+    Number.isFinite(t.duration_ms)&&t.duration_ms>=1000&&t.duration_ms<=MAX_DURATION&&
+    Number.isFinite(t.remaining_ms)&&t.remaining_ms>=0&&t.remaining_ms<=MAX_DURATION&&
+    Number.isFinite(t.created_at_ms)&&Number.isFinite(t.deadline_ms)&&
+    (t.status!=='finished'||Number.isFinite(t.finished_at_ms));
+}
 export class LocalTimers {
   constructor(onChange, onFinish) {
     this.onChange = onChange;
@@ -70,15 +82,12 @@ export class LocalTimers {
     this.interval = window.setInterval(() => this.tick(), 250);
     window.setTimeout(() => this.tick(), 0);
   }
-  read() {
+  read(fallback=[]) {
     try {
       const data = JSON.parse(localStorage.getItem(KEY) || '[]');
       if (!Array.isArray(data)) return [];
-      return data.filter(t => typeof t.id === 'string' && t.id.startsWith('local-') &&
-        ['running','paused','finished'].includes(t.status) && Number.isFinite(t.duration_ms) &&
-        Number.isFinite(t.remaining_ms) && Number.isFinite(t.created_at_ms) &&
-        Number.isFinite(t.deadline_ms) && typeof t.name === 'string').slice(-100).map(({icon, ...t}) => ({...t,local:true,sound:t.sound!==false,notify:t.notify!==false}));
-    } catch { return []; }
+      return data.filter(validStoredTimer).slice(-100).map(({icon, ...t}) => ({...t,local:true,sound:t.sound!==false,notify:t.notify!==false}));
+    } catch { return fallback; }
   }
   readLastFinished() {
     try {
@@ -92,6 +101,12 @@ export class LocalTimers {
   restoreLastFinished(item) {
     localStorage.setItem(LAST_KEY,JSON.stringify(item??null));
     this.lastFinished=this.readLastFinished();this.onChange();
+  }
+  replace(timers,lastFinished) {
+    return this.withLatest(()=>{
+      this.save(timers);
+      this.restoreLastFinished(lastFinished);
+    });
   }
   completed(t, ended) {
     if(this.lastFinished && this.lastFinished.ended_at_ms>ended) return;
@@ -109,21 +124,41 @@ export class LocalTimers {
     this.onChange();
   }
   all() { return this.timers; }
+  // Reload under the same cross-tab gate before a read/modify/write. Storage
+  // events are asynchronous and cannot by themselves prevent lost updates.
+  withLatest(fn) {
+    return runExclusive(KEY,()=>{
+      const next=this.read(this.timers);
+      const changed=JSON.stringify(next)!==JSON.stringify(this.timers);
+      this.timers=next;
+      this.lastFinished=this.readLastFinished()||this.lastFinished;
+      if(changed)this.onChange();
+      return fn();
+    });
+  }
   start(name, duration, options={}) {
+    return this.withLatest(()=>this.startLocked(name,duration,options));
+  }
+  startLocked(name,duration,options) {
     const ms = parseTimerDuration(duration);
     const now = Date.now();
     const t = {id:'local-'+(crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`),name:(name || '').trim() || 'Timer',duration_ms:ms,
       remaining_ms:ms,deadline_ms:now+ms,created_at_ms:now,finished_at_ms:0,status:'running',local:true,sound:options.sound!==false,notify:options.notify!==false,alarm:options.alarm??null};
-    this.save([...this.timers,t]);
+    const retained=this.timers.filter(item=>item.status!=='finished'||now-item.finished_at_ms<TTL);
+    if(retained.length>=100)throw Error('Maximal 100 lokale Timer möglich.');
+    this.save([...retained,t]);
     return t;
   }
   control(id, action, delta = 0) {
+    return this.withLatest(()=>this.controlLocked(id,action,delta));
+  }
+  controlLocked(id,action,delta) {
     const original = this.timers.find(x => x.id === id);
     const t = original && {...original};
     if (!t) throw Error('Lokaler Timer nicht gefunden.');
     const now = Date.now();
     const remain = t.status === 'running' ? Math.max(0,t.deadline_ms-now) : t.remaining_ms;
-    if (t.status === 'running' && remain <= 0) this.tick(now);
+    if (t.status === 'running' && remain <= 0) this.tickLocked(now);
     if(original.status==='finished') t.status='finished';
     if (action === 'stop') {
       this.save(this.timers.filter(x => x.id !== id));
@@ -151,6 +186,16 @@ export class LocalTimers {
     this.onFinish(t);
   }
   tick(now=Date.now()) {
+    if(this.tickPending||!this.timers.some(t=>t.status==='running'&&t.deadline_ms<=now||
+      t.status==='finished'&&now-t.finished_at_ms>=TTL))return;
+    const result=this.withLatest(()=>this.tickLocked(now));
+    if(result?.finally){
+      this.tickPending=true;
+      return result.catch(error=>console.warn('NextTimer: local timer tick failed',error)).finally(()=>{this.tickPending=false;});
+    }
+    return result;
+  }
+  tickLocked(now) {
     let changed=false;
     for(const t of this.timers) {
       if(t.status === 'running' && t.deadline_ms <= now) {this.finish(t,now);changed=true;}

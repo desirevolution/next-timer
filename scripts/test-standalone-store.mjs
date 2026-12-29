@@ -27,6 +27,9 @@ await assert.rejects(()=>api('/templates/'+encodeURIComponent(first.id),'PUT',{n
 s=await api('/state');assert.deepEqual(s.groups,['Sport']);
 const backup=store.exportBackup([]);assert.equal(backup.version,1);
 const valid=store.importBackup(backup);assert.equal(valid.favorites.length,3);assert.equal(valid.favorites.find(f=>f.id===first.id).shortcut,'1');
+const timer={id:'local-x',name:'Timer',status:'running',duration_ms:1000,remaining_ms:1000,created_at_ms:1000,deadline_ms:2000};
+assert.equal(store.importBackup({...backup,timers:[timer]}).timers[0].name,'Timer');
+for(const invalid of [[{...timer,name:null}],[{...timer,created_at_ms:null}],[timer,timer],[{...timer,duration_ms:-1}]])assert.throws(()=>store.importBackup({...backup,timers:invalid}),/Timerdaten/);
 await api('/templates/'+encodeURIComponent(second.id),'DELETE');
 s=await api('/state');assert.equal(s.templates.length,2);
 const reopened=createStandaloneAPI();assert.equal((await reopened.api('/state')).templates.length,2);

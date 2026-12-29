@@ -1,4 +1,5 @@
-import {durationMilliseconds} from './local-timers.js?v=52';
+import {runExclusive} from './browser-lock.js?v=53';
+import {durationMilliseconds} from './local-timers.js?v=53';
 
 // Browser-local, durable recent timer configurations. Never persists active timers.
 const STORAGE_KEY='nexttimer.recent-timers.v1';
@@ -21,8 +22,12 @@ function key(entry){
 export class RecentTimers {
   constructor(storage=globalThis.localStorage){
     this.storage=storage;
+    this.entries=[];
+    this.refresh();
+  }
+  refresh(){
     let raw=[];
-    try{raw=JSON.parse(storage.getItem(STORAGE_KEY)||'[]');}catch{}
+    try{raw=JSON.parse(this.storage.getItem(STORAGE_KEY)||'[]');}catch{return;}
     this.entries=[];
     if(Array.isArray(raw))for(const item of raw){
       const entry=normalize(item);
@@ -33,8 +38,7 @@ export class RecentTimers {
   all(){return this.entries.map(item=>structuredClone(item));}
   add(value){
     const entry=normalize({...value,at:Date.now()});if(!entry)return;
-    this.entries=[entry,...this.entries.filter(old=>key(old)!==key(entry))].slice(0,MAX);
-    this.save();
+    return runExclusive(STORAGE_KEY,()=>{this.refresh();this.entries=[entry,...this.entries.filter(old=>key(old)!==key(entry))].slice(0,MAX);this.save();});
   }
   replace(values){
     const clean=[];
@@ -43,9 +47,8 @@ export class RecentTimers {
       if(entry&&!clean.some(old=>key(old)===key(entry)))clean.push(entry);
       if(clean.length===MAX)break;
     }
-    this.entries=clean;
-    this.save();
+    return runExclusive(STORAGE_KEY,()=>{this.entries=clean;this.save();});
   }
-  clear(){this.entries=[];this.save();}
+  clear(){return this.replace([]);}
   save(){try{this.storage.setItem(STORAGE_KEY,JSON.stringify(this.entries));}catch{}}
 }

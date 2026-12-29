@@ -27,21 +27,23 @@ python3 scripts/build-static.py --output dist/static --version dev
 
 Host the generated `dist/static/` directory on any static web server. GitHub Pages is deployed only when a **regular GitHub Release** is published (not on pushes or pre-releases). Release builds show their tag beside the app name; development builds show their build label.
 
-The main display follows the next expiring timer unless you select another. Paused timers stay selectable; stop and delete actions ask for confirmation in the UI. Favorites can be reordered by dragging their handles. Assign optional unique shortcut numbers `#1`–`#0` in the favorite editor.
+The main display follows the next expiring timer unless you select another. Paused timers stay selectable; stop and delete actions ask for confirmation in the UI. Favorites can be reordered in edit mode by dragging their handles or using the arrow keys on a focused handle. Assign optional unique shortcut numbers `#1`–`#0` in the favorite editor.
 
 | Key | Action |
 | --- | --- |
 | `Enter` in input | Start a new timer or numbered favorite |
 | `N` | Focus timer input |
-| `Esc` | Clear input, then leave it; cancel a dialog |
-| `←` / `→` | Switch displayed timer (outside forms/dialogs) |
+| `Esc` | Close a dialog/menu or fullscreen; otherwise clear input or leave focus |
+| `←` / `→` | Switch displayed timer and pin it (outside forms/dialogs) |
+| `A` | Return to automatic timer selection |
+| `F` | Toggle fullscreen focus view |
 | `P` / `S` | Pause/resume or confirm stop of displayed timer |
 | `R` | Repeat the last expired or stopped timer |
 | `?` | Shortcut help |
 
 The clock icon in the input opens the last **five distinct started configurations**; selecting one repeats it immediately. `↑`/`↓` navigate that history in an empty focused input. Separately, `R` repeats the **most recently expired or stopped** timer, server-wide for server timers. The repeat button appears in the empty main timer area. Completion history survives server restarts; active server timers do not.
 
-**Sound:** Settings → Sounds has separate optional progress cues (25/50/75%) and last-ten-seconds ticking, one volume slider, and previews. Progress cues require a configurable minimum duration of 1, 2, 5 or 10 minutes. Sound preferences are per browser, off by default, and excluded from backups. The final alarm is separate. Background audio depends on the browser; the terminal client is silent for progress cues. Language can be switched between Automatic, Deutsch and English in Settings.
+**Sound:** Settings → Progress sounds has separate optional progress cues (25/50/75%) and last-ten-seconds ticking, one volume slider, and previews. Progress cues require a configurable minimum duration of 1, 2, 5 or 10 minutes. Sound preferences are per browser, off by default, and excluded from backups. The final alarm is separate. Updated tabs in the same browser origin coordinate alarm cycles and acknowledgements; Web Locks or IndexedDB and shared browser storage are required for reliable deduplication. Background audio depends on the browser; the terminal client is silent for progress cues. Language can be switched between Automatic, Deutsch and English in Settings. The sun button requests Screen Wake Lock when supported (normally HTTPS or localhost); the preference is browser-local and the lock is released when no timer is running or the app is hidden.
 
 ## REST API
 

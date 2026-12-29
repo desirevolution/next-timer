@@ -49,3 +49,12 @@ assert.equal(alarms,2);
 assert.throws(()=>timers.control(adjusted.id,'adjust',60000));
 assert.equal(alarms,2);
 console.log('Signed adjustment parsing, bounds, pause and single completion passed');
+
+// A delayed storage event must not cause either client's writes to overwrite the other.
+const one=new LocalTimers(()=>{},()=>{}),two=new LocalTimers(()=>{},()=>{});
+const x=one.start('First tab','2m'), y=two.start('Second tab','2m');
+assert.ok(one.read().some(t=>t.id===x.id)&&one.read().some(t=>t.id===y.id));
+one.control(y.id,'pause');
+two.control(x.id,'pause');
+assert.equal(one.read().find(t=>t.id===x.id).status,'paused');
+assert.equal(one.read().find(t=>t.id===y.id).status,'paused');

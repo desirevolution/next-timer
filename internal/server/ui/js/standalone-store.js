@@ -1,6 +1,7 @@
 // Browser-only favorite storage. The public API mirrors the small set of
 // template endpoints used by the shared NextTimer frontend; no HTTP is sent.
-import {parseTimerDuration} from './local-timers.js?v=52';
+import {runExclusive} from './browser-lock.js?v=53';
+import {parseTimerDuration,validStoredTimer} from './local-timers.js?v=53';
 
 const KEY = 'nexttimer.standalone.templates.v1';
 const BACKUP_VERSION = 1;
@@ -91,7 +92,10 @@ export function createStandaloneAPI(onExternalChange=()=>{}) {
   function nextOrder(){return Math.max(0,...items.map(t=>t.group_order||0))+1;}
   function groupInfo(group){return items.find(t=>group&&same(t.group,group));}
   async function api(path,method='GET',body={}) {
-    if(path==='/state'&&method==='GET') return snapshot();
+    if(path==='/state'&&method==='GET') {items=load();return snapshot();}
+    return runExclusive(KEY,()=>{items=load();return mutate(path,method,body);});
+  }
+  function mutate(path,method,body) {
     if(path==='/templates'&&method==='POST') {
       const fav=normalizeFavorite(body);
       ensureUnique(fav);
@@ -152,8 +156,9 @@ export function createStandaloneAPI(onExternalChange=()=>{}) {
   function importBackup(raw) {
     if(!raw ||raw.format!=='nexttimer-standalone'||raw.version!==BACKUP_VERSION) throw Error('Keine gültige NextTimer-Standalone-Sicherung.');
     const imported=validateItems(raw.favorites);
-    if(!Array.isArray(raw.timers)||raw.timers.length>100||raw.timers.some(t=>!t||typeof t.id!=='string'||!t.id.startsWith('local-')||!['running','paused','finished'].includes(t.status)||!Number.isFinite(t.duration_ms)||!Number.isFinite(t.remaining_ms)||!Number.isFinite(t.deadline_ms)))throw Error('Ungültige Timerdaten.');
-    return {favorites:imported,timers:raw.timers};
+    if(!Array.isArray(raw.timers)||raw.timers.length>100||raw.timers.some(t=>!validStoredTimer(t))||
+       new Set(raw.timers.map(t=>t.id)).size!==raw.timers.length)throw Error('Ungültige Timerdaten.');
+    return {favorites:imported,timers:raw.timers.map(({icon,...t})=>({...t,local:true,alarm:normalizeAlarm(t.alarm)}))};
   }
-  return {api, snapshot, exportBackup, importBackup, replaceFavorites:save};
+  return {api, snapshot, exportBackup, importBackup, replaceFavorites:next=>runExclusive(KEY,()=>save(next))};
 }

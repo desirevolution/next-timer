@@ -1,3 +1,5 @@
+import {runExclusive} from './browser-lock.js?v=53';
+
 // Browser alarms are best effort: a closed tab/PWA cannot play scheduled audio.
 const DEFAULTS_KEY = 'nexttimer.browser-alarm-defaults.v1';
 // Each completion has an independent record; unrelated timers never compete
@@ -22,8 +24,7 @@ const audioByAlarm = new Map();
 const records = new Map(); // in-memory mirror, also the storage-failure fallback
 const claiming = new Set();
 const acknowledging = new Set();
-let storageFailed=false, locksFailed=false, pageActive=true;
-let gateDB, gateFailed=false, warnedUncoordinated=false;
+let storageFailed=false, pageActive=true;
 let renderedKey;
 let lastPrune=0;
 let onChange = () => {};
@@ -55,8 +56,8 @@ function updateTabAlarm() {
     tabPulse = false;
   }
   const label = pending.length === 1
-    ? `${pending[0].name.slice(0, 48)} fertig!`
-    : `${pending.length} Timer fertig!`;
+    ? L('{name} fertig!',{name:pending[0].name.slice(0,48)})
+    : L('{count} Timer fertig!',{count:pending.length});
   document.title = `${tabPulse ? '◉' : '●'} ${label} – ${normalTitle}`;
 }
 function toggleTabTitle() {
@@ -71,6 +72,7 @@ export async function requestNotifications() {
   if (!canNotify()) throw Error('Systembenachrichtigungen benötigen HTTPS oder localhost und einen unterstützten Browser.');
   return Notification.requestPermission();
 }
+const L=(text,args={})=>window.NextTimerI18n?.t(text,args)??text.replace(/\{(\w+)\}/g,(_,key)=>String(args[key]??''));
 const clamp = n => Math.min(1,Math.max(0,Number(n)||0));
 const valid = a => a && typeof a === 'object' && TONES.includes(a.tone) && REPEATS.includes(a.repeat) &&
   typeof a.visual === 'boolean' && typeof a.system === 'boolean';
@@ -178,64 +180,10 @@ function warnStorage(error){
   if(!storageFailed)console.warn('NextTimer: alarm storage unavailable; cross-tab delivery is best effort.',error);
   storageFailed=true;
 }
-// IndexedDB read/write transactions are serialized across connections with
-// overlapping store scopes, even on HTTP origins without Web Locks. The
-// empty store acts only as a gate: alarm data stays in localStorage.
-function withIndexedGate(key,fn){
-  const idb=window.indexedDB;
-  if(!gateFailed&&typeof idb?.open==='function'){
-    gateDB??=new Promise((resolve,reject)=>{
-      const request=idb.open('nexttimer.alarm-coordination.v1',1);
-      request.onupgradeneeded=()=>request.result.createObjectStore('gate');
-      request.onerror=()=>reject(request.error);
-      request.onblocked=()=>reject(Error('Alarm coordination database blocked'));
-      request.onsuccess=()=>{
-        const db=request.result;
-        if(gateFailed){db.close();return;}
-        db.onversionchange=()=>{db.close();gateDB=null;};
-        resolve(db);
-      };
-    });
-    let entered=false;
-    return gateDB.then(db=>new Promise((resolve,reject)=>{
-      const tx=db.transaction('gate','readwrite');
-      const request=tx.objectStore('gate').get(key);
-      let result;
-      request.onsuccess=()=>{
-        entered=true;
-        try{result=fn();}catch(error){reject(error);}
-      };
-      tx.oncomplete=()=>resolve(result);
-      tx.onabort=()=>reject(tx.error||Error('Alarm coordination transaction aborted'));
-      tx.onerror=()=>reject(tx.error||Error('Alarm coordination transaction failed'));
-    })).catch(error=>{
-      if(entered){console.warn('NextTimer: alarm transition failed',error);return;}
-      gateFailed=true;
-      return uncoordinated(fn,error);
-    });
-  }
-  return uncoordinated(fn);
-}
-function uncoordinated(fn,error){
-  if(!warnedUncoordinated&&window.navigator){
-    warnedUncoordinated=true;
-    console.warn('NextTimer: alarm coordination unavailable; cross-tab delivery is best effort.',error??'');
-  }
-  return fn();
-}
-function withLock(key,fn) {
-  const locks=window.navigator?.locks;
-  if(!locksFailed&&typeof locks?.request==='function'){
-    // A callback exception must not retry a side effect outside the lock.
-    let entered=false;
-    try{
-      return locks.request(RECORD_PREFIX+key,()=>{entered=true;return fn();}).catch(error=>{
-        if(entered){console.warn('NextTimer: alarm transition failed',error);return;}
-        locksFailed=true;return withIndexedGate(key,fn);
-      });
-    }catch{locksFailed=true;}
-  }
-  return withIndexedGate(key,fn);
+function withLock(key,fn){
+  const result=runExclusive(RECORD_PREFIX+key,fn);
+  if(result?.catch)return result.catch(error=>console.warn('NextTimer: alarm transition failed',error));
+  return result;
 }
 function parseRecord(raw,key){
   let a;try{a=JSON.parse(raw||'null');}catch{return null;}
@@ -383,10 +331,10 @@ function soundTick() {
   if(now-lastPrune>=60000)scanRecords();
 }
 async function showSystemNotification({key,name}) {
-  const title=`${name} – Fertig!`;
+  const title=L('{name} – Fertig!',{name});
   // The browser's notification chime is not the selected NextTimer tone.
   // Suppress it so users hear only the configured in-app alarm sound.
-  const options={body:'Der Countdown ist abgelaufen.',tag:`nexttimer-${key}`,icon:new URL('../icons/icon-192.png',import.meta.url).href,silent:true};
+  const options={body:L('Der Countdown ist abgelaufen.'),tag:`nexttimer-${key}`,icon:new URL('../icons/icon-192.png',import.meta.url).href,silent:true};
   try {
     if('serviceWorker' in navigator){
       const reg=await navigator.serviceWorker.getRegistration();
@@ -444,6 +392,7 @@ export function initBrowserAlarms(callback=()=>{}) {
   window.addEventListener('pageshow',()=>{
     pageActive=true;scanRecords();soundTick();render();
   });
+  window.addEventListener('nexttimer-languagechange',updateTabAlarm);
   document.addEventListener('visibilitychange',()=>{
     scanRecords();
     if(!document.hidden&&[...active.values()].some(a=>a.nextSound!==null))unlockAudio();

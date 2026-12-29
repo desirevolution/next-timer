@@ -1,20 +1,26 @@
-// PWA shell v52. All asset URLs are scoped to the service worker directory,
+// PWA shell v53. All asset URLs are scoped to the service worker directory,
 // allowing the same bundle under / or /next-timer/ on any static host.
 // Updates are installed in the background and activated only by confirmation.
-const VERSION = 'v52';
+const VERSION = 'v53';
 const BASE = new URL('./', self.location.href);
 const CACHE_PREFIX = `nexttimer-pwa-${encodeURIComponent(BASE.pathname)}-`;
 const CACHE = CACHE_PREFIX + VERSION;
 const ASSETS = [
-  './', 'index.html', 'styles.css?v=52', 'js/app.js?v=52',
-  'js/favorite-sort.js?v=52', 'js/local-timers.js?v=52',
-  'js/standalone-store.js?v=52', 'js/quick-timer.js?v=52', 'js/alerts.js?v=52',
-  'js/i18n.js?v=52', 'js/recent-timers.js?v=52', 'js/progress-audio.js?v=52',
-  'js/state.js?v=52', 'js/timer-view.js?v=52', 'js/favorites.js?v=52', 'js/settings.js?v=52', 'js/shortcuts.js?v=52', 'js/display-mode.js?v=52',
-  'pwa-update.js?v=52', 'manifest.webmanifest',
+  './', 'index.html', 'styles.css?v=53', 'js/app.js?v=53',
+  'js/favorite-sort.js?v=53', 'js/local-timers.js?v=53',
+  'js/standalone-store.js?v=53', 'js/quick-timer.js?v=53', 'js/alerts.js?v=53',
+  'js/i18n.js?v=53', 'js/recent-timers.js?v=53', 'js/progress-audio.js?v=53',
+  'js/state.js?v=53', 'js/timer-view.js?v=53', 'js/favorites.js?v=53', 'js/settings.js?v=53', 'js/shortcuts.js?v=53', 'js/display-mode.js?v=53', 'js/browser-lock.js?v=53',
+  'pwa-update.js?v=53', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-alarm.png'
 ];
 const absolute = path => new URL(path, BASE).href;
+const shellRevision = new URL(absolute(ASSETS.find(path=>path.startsWith('js/app.js?')))).searchParams.get('v');
+async function cachedShell(){
+  const cache=await caches.open(CACHE);
+  return await cache.match(absolute('index.html')) || await cache.match(absolute('./'));
+}
+
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
@@ -58,10 +64,20 @@ self.addEventListener('fetch', event => {
     event.respondWith((async()=>{
       try {
         const response=await fetch(req,{cache:'no-store'});
-        if(response.status<500) return response;
+        if(response.status<500) {
+          // A deployment may already serve the next app shell while this
+          // worker still controls the page. Keep all app assets at the active
+          // revision until the waiting worker is explicitly activated.
+          // Non-app pages (e.g. reverse-proxy login) still go through as-is.
+          if(response.ok&&/text\/html/i.test(response.headers.get('Content-Type')||'')){
+            const html=await response.clone().text();
+            const revision=html.match(/src=["'](?:\.\/)?js\/app\.js\?v=([a-zA-Z0-9._-]+)["']/)?.[1];
+            if(revision&&revision!==shellRevision)return await cachedShell()||response;
+          }
+          return response;
+        }
       } catch { /* offline */ }
-      const cache=await caches.open(CACHE);
-      return await cache.match(absolute('index.html')) || await cache.match(absolute('./')) ||
+      return await cachedShell() ||
         new Response('NextTimer is offline and its app shell is unavailable.',
           {status:503,headers:{'Content-Type':'text/plain; charset=utf-8'}});
     })());

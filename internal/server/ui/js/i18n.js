@@ -15,6 +15,18 @@
     'Sicherung und Offline-Funktionen':'Backup and offline features',
     'Am Griff ziehen oder mit ↑ / ↓ sortieren.':'Drag the handle or use ↑ / ↓ to reorder.',
     'Favorit {name} sortieren':'Reorder favorite {name}',
+    '{name}, {duration}, starten':'Start {name}, {duration}',
+    '{name}, {duration}, Schnellstart #{number}, starten':'Start {name}, {duration}, shortcut #{number}',
+    'Gruppe {name}':'Group {name}',
+    'Favorit in Gruppe {name} hinzufügen':'Add favorite to group {name}',
+    'Gruppe {name} nach oben':'Move group {name} up',
+    'Gruppe {name} nach unten':'Move group {name} down',
+    'Gruppe {name} umbenennen':'Rename group {name}',
+    'Nur in diesem Browser · Läuft':'Only in this browser · Running',
+    'Nur in diesem Browser · Pausiert':'Only in this browser · Paused',
+    '{name} fertig!':'{name} finished!',
+    '{count} Timer fertig!':'{count} timers finished!',
+    '{name} – Fertig!':'{name} – Finished!',
     'Ziehen oder Pfeiltasten verwenden':'Drag or use arrow keys',
     'Signale testen':'Test cues','Ticken testen':'Test ticking','Umbenennen':'Rename',
     // Shared shell / quick start
@@ -187,6 +199,7 @@
     'Dieser Befehl ist im Browser-Modus nicht verfügbar.':'This command is unavailable in browser-only mode.',
     'Keine gültige NextTimer-Standalone-Sicherung.':'Not a valid NextTimer standalone backup.',
     'Ungültige Timerdaten.':'Invalid timer data.',
+    'Maximal 100 lokale Timer möglich.':'Maximum 100 local timers.',
     'Systembenachrichtigungen benötigen HTTPS oder localhost und einen unterstützten Browser.':
       'System notifications require HTTPS or localhost and a supported browser.',
     'Der Countdown ist abgelaufen.':'The countdown has finished.',
@@ -202,12 +215,6 @@
     'PWA-Cache zurücksetzen':'Reset PWA cache',
   };
   const reverse = new Map(Object.entries(translations).map(([de,en])=>[en,de]));
-  const variable = [
-    [/^(\d+) von (\d+)$/,(_,a,b)=>`${a} of ${b}`,/^\d+ of \d+$/],
-    [/^Kein Favorit für (#[0-9]) zugewiesen\.$/,(_,v)=>`No favorite assigned to ${v}.`,/^No favorite assigned to #[0-9]\.$/],
-    [/^Schnellstart (#[0-9]) ist bereits vergeben\.$/,(_,v)=>`Quick launch ${v} is already assigned.`,/^Quick launch #[0-9] is already assigned\.$/],
-    [/^(\d+) Timer fertig!$/,(_,n)=>`${n} timers finished!`,/^\d+ timers finished!$/],
-  ];
   const modeValues = new Set(['auto','de','en']);
   const getMode = () => { try {const v=localStorage.getItem(KEY);return modeValues.has(v)?v:'auto';} catch{return 'auto';} };
   let mode=getMode();
@@ -270,6 +277,7 @@
     language=resolve();
     if(save) try {localStorage.setItem(KEY,mode);} catch {}
     translateDocument();
+    window.dispatchEvent(new Event('nexttimer-languagechange'));
   }
   const t = (de,params={}) => {
     const base=convert(de);

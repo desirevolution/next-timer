@@ -7,9 +7,11 @@
   let dismissed = false;
   let userApproved = false;
   let reloadHandled = false;
+  let hadController = !!navigator.serviceWorker.controller;
+  let updatedElsewhere = false;
 
   function offer() {
-    if (!registration?.waiting || !navigator.serviceWorker.controller || dismissed || userApproved) return;
+    if ((!registration?.waiting && !updatedElsewhere) || !navigator.serviceWorker.controller || dismissed || userApproved) return;
     $('pwa-update-banner').hidden = false;
   }
   function watchInstalling(worker) {
@@ -25,21 +27,29 @@
   }
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     // Avoid changing pages while an edit dialog or unsaved form is open.
-    if (!userApproved || reloadHandled) return;
-    reloadHandled = true;
-    location.reload();
+    if (userApproved && !reloadHandled) {
+      reloadHandled = true;
+      location.reload();
+    } else if (hadController) {
+      // Another tab activated the update. Keep this page's form intact and
+      // let its own user reload explicitly, even though no worker is waiting.
+      updatedElsewhere = true;
+      offer();
+    }
+    hadController = !!navigator.serviceWorker.controller;
   });
   $('pwa-update-later').addEventListener('click', () => {
     dismissed = true;
     $('pwa-update-banner').hidden = true;
   });
   $('pwa-update-now').addEventListener('click', () => {
-    if (!registration?.waiting) return;
+    if (!registration?.waiting && !updatedElsewhere) return;
     userApproved = true;
     $('pwa-update-now').disabled = true;
     $('pwa-update-now').textContent = 'Aktualisiere …';
     // Worker becomes active only after this explicit click.
-    registration.waiting.postMessage({type:'SKIP_WAITING'});
+    if(registration?.waiting)registration.waiting.postMessage({type:'SKIP_WAITING'});
+    else location.reload();
   });
   window.addEventListener('load', async () => {
     try {

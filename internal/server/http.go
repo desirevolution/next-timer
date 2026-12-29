@@ -92,7 +92,7 @@ document.querySelector('#repair').addEventListener('click',async()=>{
     }
     if('caches' in window){
       const names=await caches.keys();
-      await Promise.all(names.filter(name=>name.startsWith('nexttimer-pwa-')).map(name=>caches.delete(name)));
+      await Promise.all(names.filter(name=>name.startsWith('nexttimer-pwa-%2F-')||/^nexttimer-pwa-v\d+$/.test(name)).map(name=>caches.delete(name)));
     }
     // Keep localStorage/IndexedDB intact so local timer data survives.
     location.replace('/?pwa-repaired=1');

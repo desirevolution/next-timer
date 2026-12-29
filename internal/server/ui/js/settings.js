@@ -1,4 +1,4 @@
-import {ProgressScheduler, ProgressSound, readProgressSettings, saveProgressSettings} from './progress-audio.js?v=52';
+import {ProgressScheduler, ProgressSound, readProgressSettings, saveProgressSettings} from './progress-audio.js?v=53';
 
 export function initProgressSettings($,message) {
   const progressSound = new ProgressSound(status=>{

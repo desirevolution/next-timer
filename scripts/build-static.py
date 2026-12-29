@@ -81,21 +81,21 @@ def build(destination:Path,version:str)->None:
     # Tag all asset URLs with the build revision so browser/CDN caches cannot
     # mix JS from an older deployment with a new HTML shell.
     for asset in [dest/'index.html',dest/'sw.js',dest/'pwa-update.js',*(dest/'js').glob('*.js')]:
-        content = asset.read_text().replace('?v=52',f'?v={version}')
+        content = asset.read_text().replace('?v=53',f'?v={version}')
         # The manifest URL changes on each build to avoid stale install
         # metadata in browsers/CDNs. The app identity itself stays stable.
         if asset.name in ('index.html', 'sw.js'):
             content = content.replace('manifest.webmanifest', f'manifest.webmanifest?v={version}')
         asset.write_text(content)
     worker=dest/'sw.js'
-    text=worker.read_text().replace("const VERSION = 'v52';",f"const VERSION = 'static-{version}';")
+    text=worker.read_text().replace("const VERSION = 'v53';",f"const VERSION = 'static-{version}';")
     worker.write_text(text)
     # A repair page outside the SW fetch handler, scoped to this installation.
     (dest/'pwa-repair.html').write_text('''<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>NextTimer – PWA reparieren</title><style>body{font:16px/1.6 system-ui;max-width:34rem;margin:5rem auto;padding:0 1rem;background:#0b1019;color:#eee}button{padding:.8rem;border:0;border-radius:7px;cursor:pointer}</style>
 <h1>NextTimer – PWA reparieren</h1><p>Entfernt nur den Offline-Cache und den Service Worker dieser Installation. Deine lokalen Timer und Favoriten bleiben gespeichert.</p>
 <button id="repair">PWA-Cache zurücksetzen</button><p id="result" role="status"></p>
-<script>document.querySelector('#repair').onclick=async()=>{let b=document.querySelector('#repair');b.disabled=true;try{const root=new URL('./',location.href);const regs=await navigator.serviceWorker.getRegistrations();await Promise.all(regs.filter(r=>r.scope===root.href).map(r=>r.unregister()));const keys=await caches.keys();const prefix='nexttimer-pwa-'+encodeURIComponent(root.pathname)+'-';await Promise.all(keys.filter(k=>k.startsWith(prefix)).map(k=>caches.delete(k)));location.replace(root.href+'?repaired=1')}catch(e){b.disabled=false;document.querySelector('#result').textContent=e.message}};</script></html>''')
+<script>document.querySelector('#repair').onclick=async()=>{let b=document.querySelector('#repair');b.disabled=true;try{const root=new URL('./',location.href);const regs=await navigator.serviceWorker.getRegistrations();await Promise.all(regs.filter(r=>r.scope===root.href).map(r=>r.unregister()));const keys=await caches.keys();const prefix='nexttimer-pwa-'+encodeURIComponent(root.pathname)+'-';await Promise.all(keys.filter(k=>k.startsWith(prefix)||(root.pathname==='/'&&/^nexttimer-pwa-v[0-9]+$/.test(k))).map(k=>caches.delete(k)));location.replace(root.href+'?repaired=1')}catch(e){b.disabled=false;document.querySelector('#result').textContent=e.message}};</script></html>''')
     # Basic source checks: don't accidentally ship server-only absolute URLs.
     for path in (dest/'index.html',dest/'manifest.webmanifest',dest/'sw.js',dest/'pwa-update.js'):
         content=path.read_text()
