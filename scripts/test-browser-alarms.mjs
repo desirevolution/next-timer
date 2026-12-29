@@ -16,7 +16,7 @@ class AudioContextMock {
   createOscillator(){return {type:'',frequency:{setValueAtTime(n){freqs.push(n);}},connect(){},start(){},stop(){}};}
   createGain(){return {gain:{setValueAtTime(){},exponentialRampToValueAtTime(n){volumes.push(n);},cancelScheduledValues(){}},connect(){}};}
 }
-globalThis.localStorage={getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,String(v))};
+globalThis.localStorage={getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,String(v)),removeItem:k=>storage.delete(k),get length(){return storage.size;},key:i=>[...storage.keys()][i]??null};
 globalThis.window={isSecureContext:false,AudioContext:AudioContextMock,setInterval:fn=>periodic.push(fn),setTimeout(){},addEventListener(){}};
 globalThis.document={getElementById:el,hidden:false,title:'NextTimer',
   querySelector:selector=>selector==='link[rel~="icon"]'?favicon:null,
@@ -37,18 +37,19 @@ assert.equal(alarmWindowMs({tone:'none',repeat:'until_ack'}),Infinity);
 const changes=[];
 initBrowserAlarms(pending=>changes.push(pending.length));
 const timer=(id,alarm)=>({id,local:true,created_at_ms:123,name:'Timer '+id,alarm});
+const pendingCount=()=>[...storage.entries()].filter(([k])=>k.startsWith('nexttimer.browser-alarm.v2:')).map(([,v])=>JSON.parse(v)).filter(a=>!a.acknowledged&&a.alarm.repeat==='until_ack').length;
 const persistent={tone:'none',repeat:'until_ack',visual:false,system:false};
 alertFinished(timer('a',persistent));
 assert.equal(el('alarm-banner').hidden,false,'until_ack must remain visible even when visual alerts disabled');
 assert.match(el('alarm-list').innerHTML,/Bestätigen/);
-assert.equal(JSON.parse(storage.get('nexttimer.pending-browser-alarms.v1')).length,1);
+assert.equal(pendingCount(),1);
 alertFinished(timer('b',persistent));
 assert.match(el('alarm-count').textContent,/2/);
 acknowledgeAlarm('local:a:123');
-assert.equal(JSON.parse(storage.get('nexttimer.pending-browser-alarms.v1')).length,1);
+assert.equal(pendingCount(),1);
 acknowledgeAll();
 assert.equal(el('alarm-banner').hidden,true);
-assert.equal(JSON.parse(storage.get('nexttimer.pending-browser-alarms.v1')).length,0);
+assert.equal(pendingCount(),0);
 // Non-repeating red ends after the same brief window as the audible pattern.
 const once={tone:'none',repeat:'once',visual:true,system:false};
 alertFinished(timer('c',once));
@@ -121,4 +122,23 @@ alertFinished({...timer('silent-tab',{...tabAlarm,repeat:'until_ack',visual:fals
 assert.equal(document.title,'NextTimer');
 assert.equal(favicon.href,'icons/icon-192.png');
 acknowledgeAll();
+// Pending records are not expired by the tombstone cleanup, even after 24h.
+alertFinished(timer('long-pending',persistent));
+now+=86400001;
+periodic.forEach(fn=>fn());
+assert.match(el('alarm-list').innerHTML,/long-pending/);
+assert.equal(storage.has('nexttimer.browser-alarm.v2:local:tab:123'),false);
+acknowledgeAll();
+assert.equal(el('alarm-banner').hidden,true);
+// Simulate disabled storage: sound/visual and acknowledgement remain
+// available in this tab, but cross-tab delivery cannot be guaranteed.
+const originalSet=localStorage.setItem;
+localStorage.setItem=()=>{throw Error('storage denied');};
+document.hidden=false;
+alertFinished(timer('storage-denied',{...digital,repeat:'until_ack'}));
+assert.equal(el('alarm-banner').hidden,false);
+assert.match(el('alarm-list').innerHTML,/storage-denied/);
+acknowledgeAlarm('local:storage-denied:123');
+assert.equal(el('alarm-banner').hidden,true);
+localStorage.setItem=originalSet;
 console.log('Browser alarms: selected tone, volume, durations, repeats, tab favicon/title, multi-alerts and acknowledgements OK');

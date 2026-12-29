@@ -1,17 +1,17 @@
-// PWA shell v51. All asset URLs are scoped to the service worker directory,
+// PWA shell v52. All asset URLs are scoped to the service worker directory,
 // allowing the same bundle under / or /next-timer/ on any static host.
 // Updates are installed in the background and activated only by confirmation.
-const VERSION = 'v51';
+const VERSION = 'v52';
 const BASE = new URL('./', self.location.href);
 const CACHE_PREFIX = `nexttimer-pwa-${encodeURIComponent(BASE.pathname)}-`;
 const CACHE = CACHE_PREFIX + VERSION;
 const ASSETS = [
-  './', 'index.html', 'styles.css?v=51', 'js/app.js?v=51',
-  'js/favorite-sort.js?v=51', 'js/local-timers.js?v=51',
-  'js/standalone-store.js?v=51', 'js/quick-timer.js?v=51', 'js/alerts.js?v=51',
-  'js/i18n.js?v=51', 'js/recent-timers.js?v=51', 'js/progress-audio.js?v=51',
-  'js/state.js?v=51', 'js/timer-view.js?v=51', 'js/favorites.js?v=51', 'js/settings.js?v=51', 'js/shortcuts.js?v=51', 'js/display-mode.js?v=51',
-  'pwa-update.js?v=51', 'manifest.webmanifest',
+  './', 'index.html', 'styles.css?v=52', 'js/app.js?v=52',
+  'js/favorite-sort.js?v=52', 'js/local-timers.js?v=52',
+  'js/standalone-store.js?v=52', 'js/quick-timer.js?v=52', 'js/alerts.js?v=52',
+  'js/i18n.js?v=52', 'js/recent-timers.js?v=52', 'js/progress-audio.js?v=52',
+  'js/state.js?v=52', 'js/timer-view.js?v=52', 'js/favorites.js?v=52', 'js/settings.js?v=52', 'js/shortcuts.js?v=52', 'js/display-mode.js?v=52',
+  'pwa-update.js?v=52', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-alarm.png'
 ];
 const absolute = path => new URL(path, BASE).href;
