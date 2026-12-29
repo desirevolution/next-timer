@@ -491,3 +491,35 @@ kbd{display:inline-block;border:1px solid #5d748a;border-radius:5px;padding:2px 
 #fav-hint{margin:0 0 12px}
 .sort-main .drag-handle:focus-visible{color:var(--accent)}
 @media(max-width:360px){#sort-toggle[aria-pressed="true"] #sort-mobile-label{display:block!important}}
+
+/* R5.4: reuse the existing timer panel in native fullscreen or window focus. */
+.display-button{display:grid;place-items:center;min-width:44px;min-height:44px;padding:8px;color:var(--muted);background:transparent}
+.display-button[aria-pressed="true"]{border-color:var(--accent)}
+#wake-lock.wake-active{color:var(--accent);background:#254238}
+.wake-status{margin:0 0 12px;color:var(--muted);font-size:.82rem;text-align:right}
+.focus-panel.idle .wake-status{display:none}
+.focus-panel>.heading h2{flex-shrink:0}
+.timer-fullscreen{background:var(--bg)}
+.timer-fullscreen .shell{max-width:none;min-height:100dvh;display:flex;flex-direction:column;padding:clamp(10px,2vw,28px)}
+.timer-fullscreen .quick-panel,.timer-fullscreen .fav-panel,.timer-fullscreen #others-section,.timer-fullscreen #hero-favorite{display:none}
+.timer-fullscreen .app-header:not(:has(#live.off)){display:none}
+.timer-fullscreen .app-header:has(#live.off){margin:0 0 8px;padding:0;justify-content:flex-end}
+.timer-fullscreen .app-header .brand,.timer-fullscreen .app-header button{display:none}
+.timer-fullscreen .connection:has(#live.off) #connect{position:static;width:auto;height:auto;clip-path:none;white-space:normal}
+.timer-fullscreen .focus-panel{flex:1;display:flex;flex-direction:column;margin:0;padding:clamp(10px,2vw,28px);border:0;background:transparent}
+.timer-fullscreen .focus-layout{flex:1;display:flex;flex-direction:column;justify-content:center;gap:clamp(12px,4vh,36px);width:100%;margin:auto}
+.timer-fullscreen .focus-readout{width:min(100%,1400px)}
+.timer-fullscreen .clock{font-size:min(29cqi,30dvh);margin:0 0 12px}
+.timer-fullscreen .clock[data-long]{font-size:min(17cqi,30dvh)}
+.timer-fullscreen .timer-name{font-size:clamp(1rem,3vw,2rem)}
+.timer-fullscreen .hero-controls{width:min(100%,560px)}
+.timer-fullscreen .progress{max-width:90%}
+.timer-fullscreen #message:empty{display:none}
+@media(max-height:500px) and (min-width:600px){
+  .timer-fullscreen .focus-layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:12px}
+  .timer-fullscreen .clock{font-size:min(28cqi,40dvh)}
+  .timer-fullscreen .clock[data-long]{font-size:min(17cqi,40dvh)}
+  .timer-fullscreen .control-button{min-height:58px}
+  .timer-fullscreen .timer-name{font-size:1rem}
+  .timer-fullscreen .focus-panel>.heading{margin-bottom:6px}
+}

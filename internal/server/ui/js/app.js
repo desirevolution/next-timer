@@ -1,14 +1,15 @@
-import {createStateSync} from './state.js?v=50';
-import {createTimerView} from './timer-view.js?v=50';
-import {createFavoritesView} from './favorites.js?v=50';
-import {initProgressSettings} from './settings.js?v=50';
-import {initShortcuts} from './shortcuts.js?v=50';
-import {RecentTimers} from './recent-timers.js?v=50';
-import {enableFavoriteSorting} from './favorite-sort.js?v=50';
-import {createStandaloneAPI} from './standalone-store.js?v=50';
-import {LocalTimers, durationMilliseconds, formatDurationText, parseAdjustment, adjustmentRemaining} from './local-timers.js?v=50';
-import {parseQuickTimer,parseQuickInput} from './quick-timer.js?v=50';
-import {alertFinished, initBrowserAlarms, getDefaults, saveDefaults, permission, requestNotifications, unlockAudio, playFinishSound} from './alerts.js?v=50';
+import {createStateSync} from './state.js?v=51';
+import {createTimerView} from './timer-view.js?v=51';
+import {createFavoritesView} from './favorites.js?v=51';
+import {initProgressSettings} from './settings.js?v=51';
+import {initDisplayMode} from './display-mode.js?v=51';
+import {initShortcuts} from './shortcuts.js?v=51';
+import {RecentTimers} from './recent-timers.js?v=51';
+import {enableFavoriteSorting} from './favorite-sort.js?v=51';
+import {createStandaloneAPI} from './standalone-store.js?v=51';
+import {LocalTimers, durationMilliseconds, formatDurationText, parseAdjustment, adjustmentRemaining} from './local-timers.js?v=51';
+import {parseQuickTimer,parseQuickInput} from './quick-timer.js?v=51';
+import {alertFinished, initBrowserAlarms, getDefaults, saveDefaults, permission, requestNotifications, unlockAudio, playFinishSound} from './alerts.js?v=51';
 
 const $ = id => document.getElementById(id);
 const STANDALONE = document.documentElement.dataset.mode === 'standalone';
@@ -37,6 +38,7 @@ let serverState = {timers:[],templates:cachedFavorites,server_now_ms:Date.now()}
 let current = {...serverState}, skew = 0, sorting = false, editID = null, renameGroup = null, localTimers;
 let serverAudioReady = STANDALONE;
 const progressScheduler=initProgressSettings($,message);
+const displayMode=initDisplayMode($);
 const recentTimers = new RecentTimers();
 let recentMarkup;
 let recentOpen = false, recentIndex = -1, recentDraft = '', recentChoice = null;
@@ -144,6 +146,8 @@ function refreshTime(focus=focusTimer()){
 function draw(){
   const focus=focusTimer();
   view.drawFocus(focus,active,focus?null:lastCompletedTimer(),!!manualFocusID);
+  displayMode.hasTimer(!!focus);
+  displayMode.setRunning(active.some(t=>t.status==='running'));
   view.drawOthers(active,focus);
   refreshTime(focus);
   drawFavorites();
@@ -616,7 +620,7 @@ function confirmStop(id) {
     run:()=>perform(()=>timerControl(id,'stop'))});
 }
 initShortcuts({quickInput,quickError,isRecentOpen:()=>recentOpen,closeRecent,resetRecentSelection,
-  focusQuickInput,focusTimer,selectTimer,autoFocus,closeTimerMenu:()=>view.closeMenu(true),lastCompletedTimer,repeat:()=>perform(repeatLast),confirmStop,
+  focusQuickInput:force=>{displayMode.exit();focusQuickInput(force);},focusTimer,selectTimer,autoFocus,toggleFullscreen:displayMode.toggle,exitFullscreen:displayMode.exit,closeTimerMenu:()=>view.closeMenu(true),lastCompletedTimer,repeat:()=>perform(repeatLast),confirmStop,
   toggle(timer){
     perform(()=>timerControl(timer.id,timer.status==='paused'?'resume':'pause'));
   }

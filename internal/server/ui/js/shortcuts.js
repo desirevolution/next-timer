@@ -1,5 +1,5 @@
 export function initShortcuts({quickInput,quickError,isRecentOpen,closeRecent,resetRecentSelection,
-  focusQuickInput,focusTimer,selectTimer,autoFocus,closeTimerMenu,lastCompletedTimer,repeat,toggle,confirmStop}) {
+  focusQuickInput,focusTimer,selectTimer,autoFocus,toggleFullscreen,exitFullscreen,closeTimerMenu,lastCompletedTimer,repeat,toggle,confirmStop}) {
   // Esc works across the main screen, including buttons, favorites and the
   // advanced timer options. Open dialogs retain native Escape-to-close.
   document.addEventListener('keydown',event=>{
@@ -9,6 +9,7 @@ export function initShortcuts({quickInput,quickError,isRecentOpen,closeRecent,re
       event.preventDefault();
       if(closeTimerMenu())return;
       if(isRecentOpen()){closeRecent();return;}
+      if(exitFullscreen())return;
       if(event.target===quickInput && (quickInput.value || quickError.textContent)) {
         resetRecentSelection();
         quickInput.value='';
@@ -33,6 +34,7 @@ export function initShortcuts({quickInput,quickError,isRecentOpen,closeRecent,re
     }
     const key=event.key.toLowerCase();
     if(key==='a' && focusTimer()) {event.preventDefault();autoFocus();}
+    else if(key==='f' && focusTimer()) {event.preventDefault();toggleFullscreen();}
     else if(key==='n') {event.preventDefault();focusQuickInput(true);}
     else if(event.key==='?' || (event.code==='Slash' && event.shiftKey)) {event.preventDefault();document.getElementById('shortcuts-dialog').showModal();}
     else if(key==='r' && lastCompletedTimer()) {
