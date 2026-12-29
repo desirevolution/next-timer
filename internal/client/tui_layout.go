@@ -93,10 +93,16 @@ var (
 func hintsLine(width int, hints ...keyHint) string {
 	// Keep the first (most important) hints whole rather than cut an action label.
 	var parts []string
+	used := 0
 	for _, hint := range hints {
-		next := append(append([]string(nil), parts...), hint.label())
-		if ansi.StringWidth(strings.Join(next, " · ")) <= width {
-			parts = next
+		label := hint.label()
+		n := ansi.StringWidth(label)
+		if len(parts) > 0 {
+			n += 3
+		}
+		if used+n <= width {
+			parts = append(parts, label)
+			used += n
 		}
 	}
 	return strings.Join(parts, " · ")
@@ -111,9 +117,7 @@ func footerLine(m tuiModel, p tuiPalette, w int) string {
 	}
 	if m.mode == watchMode {
 		keys = []keyHint{hintBack, hintQuit, hintHelp, hintWatch, hintPause, hintStop, hintEdit, hintAdjust}
-		if !m.cliLaunch {
-			keys = append(keys, hintAuto, hintCycle, hintNew, hintRepeat)
-		}
+		keys = append(keys, hintAuto, hintCycle, hintNew, hintRepeat)
 	}
 	return p.muted.Render(hintsLine(w, keys...))
 }
@@ -126,6 +130,14 @@ func connectionStyle(m tuiModel, p tuiPalette) lipgloss.Style {
 	}
 	return p.running
 }
+func editorLine(p tuiPalette, input string, w int) string {
+	input = cleanWatchName(input)
+	avail := max(1, w-3)
+	if n := ansi.StringWidth(input); n > avail {
+		input = ansi.TruncateLeft(input, n-avail+1, "…")
+	}
+	return p.running.Render("› ") + input + "▌"
+}
 func renderTUI(m tuiModel) string {
 	w, h := viewSize(m)
 	p := palette(m)
@@ -133,16 +145,8 @@ func renderTUI(m tuiModel) string {
 	case helpMode:
 		return renderHelp(m, p, w, h)
 	case newMode:
-		inner := dialogWidth(w) - 4
-		if inner < 1 {
-			inner = max(1, w)
-		}
-		input := cleanWatchName(m.input)
-		avail := max(1, inner-3)
-		if ansi.StringWidth(input) > avail {
-			input = ansi.TruncateLeft(input, ansi.StringWidth(input)-avail+1, "…")
-		}
-		lines := []string{p.running.Render("› ") + input + "▌"}
+		inner := dialogInner(w)
+		lines := []string{editorLine(p, m.input, inner)}
 		q, local, err := m.startPreview()
 		if err != nil {
 			lines = append(lines, p.red.Render(ErrorText(err)))
@@ -165,7 +169,7 @@ func renderTUI(m tuiModel) string {
 		return renderDialog(p, w, h, tr("NEUER TIMER", "NEW TIMER"), lines, footer)
 	case adjustMode:
 		old, next, _, err := m.adjustmentPreview()
-		lines := []string{p.title.Render(shortName(m.adjustName, max(1, w-6))), p.running.Render("› " + cleanWatchName(m.input) + "▌")}
+		lines := []string{p.title.Render(shortName(m.adjustName, max(1, w-6))), editorLine(p, m.input, dialogInner(w))}
 		if err != nil {
 			lines = append(lines, p.red.Render(ErrorText(err)))
 		} else {
@@ -195,8 +199,12 @@ func dialogInner(w int) int {
 	return max(1, dialogWidth(w)-4)
 }
 func renderDialog(p tuiPalette, w, h int, title string, lines []string, footer string) string {
-	if w < 8 || h < 5 {
-		return fitFrame(append([]string{title}, lines...), w, h)
+	if w < 8 || h < 8 {
+		content := append([]string{title}, lines...)
+		if len(content) >= h {
+			content = content[:max(1, h-1)]
+		}
+		return fitFrame(append(content, footer), w, h)
 	}
 	outer := dialogWidth(w)
 	inner := dialogInner(w)
@@ -245,7 +253,13 @@ func helpLines(w int) []string {
 	}
 	return lines
 }
-func helpPageSize(m tuiModel) int { _, h := viewSize(m); return max(1, h-4) }
+func helpPageSize(m tuiModel) int {
+	w, h := viewSize(m)
+	if w < 8 || h < 8 {
+		return max(1, h-2)
+	}
+	return max(1, h-4)
+}
 func helpMaxOffset(m tuiModel) int {
 	w, _ := viewSize(m)
 	return max(0, len(helpLines(w))-helpPageSize(m))
@@ -391,7 +405,7 @@ func idleLines(m tuiModel, p tuiPalette, w, h int) []string {
 	if m.snap.LastFinished != nil {
 		lines = append(lines, p.running.Render(clipLine("r · "+cleanWatchName(m.snap.LastFinished.Name)+" "+m.snap.LastFinished.Duration, w)))
 	}
-	if f := m.selectedFavorite(); f != nil {
+	if f := m.selectedFavorite(); f != nil && !m.cliLaunch && m.section == favoritesSection {
 		if len(lines) < h {
 			lines = append(lines, p.title.Render(shortName(f.Name, w)))
 		}
@@ -411,6 +425,9 @@ func idleLines(m tuiModel, p tuiPalette, w, h int) []string {
 }
 func renderFocus(m tuiModel, p tuiPalette, w, h int) string {
 	if h < 2 {
+		if t := m.dashboardTimer(); t != nil {
+			return fitFrame(countdownLines(m, p, *t, w, h, true), w, h)
+		}
 		return fitFrame([]string{footerLine(m, p, w)}, w, h)
 	}
 	top := connectionStyle(m, p).Render(m.connectionLabel())
@@ -469,7 +486,7 @@ func favoriteRows(m tuiModel, p tuiPalette, w, h int) []string {
 		return nil
 	}
 	favorites := m.favorites()
-	lines := []string{clipLine(listTitle(p, tr("FAVORITEN", "FAVORITES"), len(favorites), m.section == favoritesSection), w)}
+	lines := []string{clipLine(listTitle(p, tr("FAVORITEN", "FAVORITES"), len(favorites), m.section == favoritesSection && !m.cliLaunch), w)}
 	if h == 1 {
 		return lines
 	}
@@ -493,7 +510,7 @@ func favoriteRows(m tuiModel, p tuiPalette, w, h int) []string {
 			rows = append(rows, p.muted.Render(shortName(label, w)))
 		}
 		marker := "  "
-		if m.section == favoritesSection && i == m.favoriteIndex {
+		if m.section == favoritesSection && !m.cliLaunch && i == m.favoriteIndex {
 			marker = "› "
 			selected = len(rows)
 			selectedGroup = group
@@ -536,7 +553,7 @@ func timerRows(m tuiModel, p tuiPalette, w, h int) []string {
 		return nil
 	}
 	timers := m.otherTimers()
-	lines := []string{clipLine(listTitle(p, tr("WEITERE TIMER", "OTHER TIMERS"), len(timers), m.section == timersSection), w)}
+	lines := []string{clipLine(listTitle(p, tr("WEITERE TIMER", "OTHER TIMERS"), len(timers), m.section == timersSection && !m.cliLaunch), w)}
 	if h == 1 {
 		return lines
 	}
@@ -558,7 +575,7 @@ func timerRows(m tuiModel, p tuiPalette, w, h int) []string {
 	}
 	for _, t := range timers[start:min(len(timers), start+capacity)] {
 		marker := "  "
-		selected := m.section == timersSection && t.ID == m.selectedID
+		selected := m.section == timersSection && !m.cliLaunch && t.ID == m.selectedID
 		if selected {
 			marker = "› "
 		}
@@ -624,9 +641,9 @@ func listBudgets(m tuiModel, h int) (timers, favorites int) {
 	}
 	if h < 4 {
 		if m.section == timersSection {
-			return h - 1, 1
+			return 2, h - 2
 		}
-		return 1, h - 1
+		return h - 2, 2
 	}
 	tw := max(2, 1+2*len(m.otherTimers()))
 	fw := favoriteWanted(m)
@@ -656,6 +673,9 @@ func renderOverview(m tuiModel, p tuiPalette, w, h int) string {
 		header = alignedRow(header, p.muted.Render(fmt.Sprintf(tr("%d Timer aktiv", "%d active timers"), len(m.orderedTimers()))), w)
 	}
 	if h <= 1 {
+		if t := m.dashboardTimer(); t != nil {
+			return fitFrame(countdownLines(m, p, *t, w, h, false), w, h)
+		}
 		return fitFrame([]string{header}, w, h)
 	}
 	budget := h - 2
@@ -710,7 +730,7 @@ func renderOverview(m tuiModel, p tuiPalette, w, h int) string {
 		}
 	} else {
 		mainH := min(max(0, budget-4), max(3, budget/3))
-		if mainH == 0 && budget >= 3 {
+		if mainH == 0 && budget > 0 && (main != nil || m.pendingWatch || !m.doneSince.IsZero()) {
 			mainH = 1
 		}
 		body = append(body, renderMain(w, mainH)...)

@@ -4,6 +4,7 @@ import (
 	"github.com/desirevolution/next-timer/internal/protocol"
 	"sort"
 	"strings"
+	"time"
 )
 
 // Keep grouping and navigation in the same order. The API's group order
@@ -45,27 +46,35 @@ func (m tuiModel) selectedFavorite() *protocol.Template {
 	}
 	return &list[m.favoriteIndex]
 }
+
+// Compare deadlines instead of clamped remaining times. Multiple overdue
+// running timers still retain their actual expiry order.
+func timerBefore(a, b protocol.TimerView, skew time.Duration) bool {
+	stamp := func(t protocol.TimerView, value int64) int64 {
+		if !t.Local {
+			return value - skew.Milliseconds()
+		}
+		return value
+	}
+	if a.Status != b.Status {
+		return a.Status == "running"
+	}
+	if a.Status == "running" {
+		x, y := stamp(a, a.DeadlineMS), stamp(b, b.DeadlineMS)
+		if x != y {
+			return x < y
+		}
+	}
+	x, y := stamp(a, a.CreatedAtMS), stamp(b, b.CreatedAtMS)
+	if x != y {
+		return x < y
+	}
+	return a.ID < b.ID
+}
+
 func (m tuiModel) orderedTimers() []protocol.TimerView {
 	list := activeTimers(m.snap)
-	created := func(t protocol.TimerView) int64 {
-		if !t.Local {
-			return t.CreatedAtMS - m.skew.Milliseconds()
-		}
-		return t.CreatedAtMS
-	}
-	sort.SliceStable(list, func(i, j int) bool {
-		a, b := list[i], list[j]
-		if a.Status != b.Status {
-			return a.Status == "running"
-		}
-		if a.Status == "running" && m.remaining(a) != m.remaining(b) {
-			return m.remaining(a) < m.remaining(b)
-		}
-		if created(a) != created(b) {
-			return created(a) < created(b)
-		}
-		return a.ID < b.ID
-	})
+	sort.SliceStable(list, func(i, j int) bool { return timerBefore(list[i], list[j], m.skew) })
 	return list
 }
 
@@ -83,11 +92,17 @@ func (m tuiModel) dashboardTimer() *protocol.TimerView {
 		}
 		return nil
 	}
-	list := m.orderedTimers()
-	if len(list) == 0 {
-		return nil
+	var best *protocol.TimerView
+	for i := range m.snap.Timers {
+		t := &m.snap.Timers[i]
+		if t.Status != "running" && t.Status != "paused" {
+			continue
+		}
+		if best == nil || timerBefore(*t, *best, m.skew) {
+			best = t
+		}
 	}
-	return &list[0]
+	return best
 }
 func (m tuiModel) otherTimers() []protocol.TimerView {
 	list := m.orderedTimers()

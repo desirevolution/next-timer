@@ -3,6 +3,7 @@ package client
 import (
 	"math"
 	"strings"
+	"sync"
 )
 
 // This is an original vector-stroke clock inspired by Termdown's large
@@ -12,6 +13,12 @@ import (
 // the strokes sub-cell resolution and soft, rounded ends.
 //
 // Colors and UI state are supplied by the calling Bubble Tea/Lip Gloss view.
+var clockGlyphs struct {
+	sync.Mutex
+	width, height, colonWidth int
+	glyphs                    map[rune][]string
+}
+
 func largeClockAdaptive(clock string, maxWidth, maxHeight int) string {
 	if maxWidth < 28 || maxHeight < 8 {
 		return clock
@@ -47,14 +54,27 @@ func largeClockAdaptive(clock string, maxWidth, maxHeight int) string {
 		return clock
 	}
 
+	// Only the most recently used layout is cached (at most ten digits
+	// and one colon). Resizing replaces it instead of growing a cache.
+	clockGlyphs.Lock()
+	if clockGlyphs.width != width || clockGlyphs.height != height || clockGlyphs.colonWidth != colonWidth {
+		clockGlyphs.width, clockGlyphs.height, clockGlyphs.colonWidth = width, height, colonWidth
+		clockGlyphs.glyphs = make(map[rune][]string, 11)
+	}
 	glyphs := make([][]string, 0, digits+colons)
 	for _, r := range clock {
-		if r == ':' {
-			glyphs = append(glyphs, termdownGlyph(r, colonWidth, height))
-		} else {
-			glyphs = append(glyphs, termdownGlyph(r, width, height))
+		glyph, ok := clockGlyphs.glyphs[r]
+		if !ok {
+			w := width
+			if r == ':' {
+				w = colonWidth
+			}
+			glyph = termdownGlyph(r, w, height)
+			clockGlyphs.glyphs[r] = glyph
 		}
+		glyphs = append(glyphs, glyph)
 	}
+	clockGlyphs.Unlock()
 	rows := make([]string, height)
 	separator := strings.Repeat(" ", gap)
 	for y := range rows {

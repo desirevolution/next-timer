@@ -264,11 +264,14 @@ func TestOfflineTUIKeepsStateAndRejectsServerActions(t *testing.T) {
 	if _, cmd = updated(m, "1"); cmd != nil {
 		t.Fatal("remote favorite launched offline")
 	}
-	if _, cmd = m.create("1m Server", false); cmd != nil {
+	if _, err := m.planStart("1m Server"); err == nil {
 		t.Fatal("remote start launched offline")
 	}
-	_, cmd = m.create("!1m Local", true)
-	msg := cmd().(actionMsg)
+	plan, err := m.planStart("!1m Local")
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg := plan.command(m.locals, true)().(actionMsg)
 	if msg.err != nil || msg.started == nil || !msg.started.Local {
 		t.Fatal("local start blocked")
 	}
@@ -301,7 +304,7 @@ func TestTimerClockDomainsAndFocus(t *testing.T) {
 			{ID: "paused", Status: "paused", RemainingMS: 44000},
 		}}
 		local := protocol.TimerView{ID: "L1", Local: true, Status: "running", DeadlineMS: now.Add(time.Minute).UnixMilli()}
-		merged := mergeLocal(remote, []protocol.TimerView{local}, now, skew)
+		merged := mergeLocal(remote, []protocol.TimerView{local}, skew)
 		m := tuiModel{now: now, skew: skew, snap: merged}
 		if merged.FocusID != "server" {
 			t.Fatalf("wrong focus at skew %s: %s", skew, merged.FocusID)

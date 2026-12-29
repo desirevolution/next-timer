@@ -2,6 +2,7 @@ package client
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -60,10 +61,18 @@ func (s *localStore) completed() *protocol.CompletedTimer {
 	return &item
 }
 
-func (s *localStore) snapshot() []protocol.TimerView {
+const localFinishedTTL = 30 * time.Second
+
+func (s *localStore) snapshot() []protocol.TimerView { return s.snapshotAt(time.Now()) }
+
+func (s *localStore) snapshotAt(now time.Time) []protocol.TimerView {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	now := time.Now()
+	// Retain the completion long enough to be observed without accumulating
+	// every expired timer for the entire terminal session.
+	s.timers = slices.DeleteFunc(s.timers, func(e localEntry) bool {
+		return e.timer.Status == "finished" && now.Sub(time.UnixMilli(e.timer.FinishedAtMS)) >= localFinishedTTL
+	})
 	out := make([]protocol.TimerView, 0, len(s.timers))
 	for i := range s.timers {
 		entry := &s.timers[i]
@@ -167,7 +176,7 @@ func timerNow(t protocol.TimerView, now time.Time, skew time.Duration) time.Time
 
 // mergeLocal selects the shortest remaining running timer on a common time
 // basis. It never mutates the server snapshot or server's focus.
-func mergeLocal(remote protocol.Snapshot, local []protocol.TimerView, now time.Time, skew time.Duration) protocol.Snapshot {
+func mergeLocal(remote protocol.Snapshot, local []protocol.TimerView, skew time.Duration) protocol.Snapshot {
 	remote.Timers = append(append([]protocol.TimerView(nil), remote.Timers...), local...)
 	var best *protocol.TimerView
 	for i := range remote.Timers {
@@ -179,15 +188,7 @@ func mergeLocal(remote protocol.Snapshot, local []protocol.TimerView, now time.T
 			best = t
 			continue
 		}
-		left, bestLeft := remaining(*t, timerNow(*t, now, skew)), remaining(*best, timerNow(*best, now, skew))
-		created, bestCreated := t.CreatedAtMS, best.CreatedAtMS
-		if !t.Local {
-			created -= skew.Milliseconds()
-		}
-		if !best.Local {
-			bestCreated -= skew.Milliseconds()
-		}
-		if left < bestLeft || (left == bestLeft && (created < bestCreated || (created == bestCreated && t.ID < best.ID))) {
+		if timerBefore(*t, *best, skew) {
 			best = t
 		}
 	}

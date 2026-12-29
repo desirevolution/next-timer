@@ -82,7 +82,7 @@ with tempfile.TemporaryDirectory() as directory:
         send("wx");time.sleep(.2);read(.1)
         assert timer(b)["status"]=="running"
         clear();send("e");wait("ZEIT ÄNDERN")
-        send("+30s");wait("→")
+        send("\x1b[200~+30s\x1b[201~");wait("→")
         assert timer(b)["duration_ms"]==120000
         send("\r");until(lambda:timer(b)["duration_ms"]==150000)
         assert timer(c)["duration_ms"]==30000
@@ -93,7 +93,7 @@ with tempfile.TemporaryDirectory() as directory:
         send("p");until(lambda:timer(c)["status"]=="paused")
         assert timer(b)["status"]=="running"
         clear();send("n");wait("NEUER TIMER")
-        send("!2m ClientLocal");wait("ClientLocal")
+        send("\x1b[200~!2m ClientLocal\x1b[201~");wait("ClientLocal")
         send("\x1b\r");time.sleep(.35);read(.1)
         assert len(api("state")["timers"])==3
         clear();send("n");wait("NEUER TIMER")

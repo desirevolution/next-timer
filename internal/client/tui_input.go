@@ -21,35 +21,69 @@ func withoutTimer(list []protocol.TimerView, id string) []protocol.TimerView {
 	return out
 }
 
-func (m tuiModel) startPreview() (protocol.QuickInput, bool, error) {
-	input := strings.TrimSpace(m.input)
+type startPlan struct {
+	protocol.QuickInput
+	local      bool
+	templateID string
+}
+
+func favoritePlan(t protocol.Template) (startPlan, error) {
+	d, err := parseDuration(t.Duration)
+	return startPlan{QuickInput: protocol.QuickInput{Name: t.Name, Duration: d}, local: t.BrowserOnly, templateID: t.ID}, err
+}
+
+// One parsing and resolution path is shared by preview, Enter and shortcuts.
+func (m tuiModel) planStart(input string) (startPlan, error) {
+	input = strings.TrimSpace(input)
+	// Recall a structured start exactly when it has not been edited.
+	// A timer name such as "2m Break" must not become extra duration.
+	if m.mode == newMode && m.historyIndex >= 0 && m.historyIndex < len(m.history) {
+		r := m.history[m.historyIndex]
+		if input == m.historyText(r) {
+			d, err := parseDuration(r.Duration)
+			plan := startPlan{QuickInput: protocol.QuickInput{Name: r.Name, Duration: d}, local: m.localOnly || r.BrowserOnly}
+			if err != nil {
+				return plan, err
+			}
+			return plan, m.validateStart(plan)
+		}
+	}
 	local := m.localOnly || strings.HasPrefix(input, "!")
 	q, err := protocol.ParseQuickInput(strings.TrimSpace(strings.TrimPrefix(input, "!")))
 	if err != nil {
-		return q, local, err
+		return startPlan{}, err
 	}
+	plan := startPlan{QuickInput: q, local: local}
 	if q.Shortcut != "" {
 		if local {
-			return q, local, errors.New(tr("Lokale Eingabe benötigt eine explizite Dauer", "Local input requires an explicit duration"))
+			return plan, errors.New(tr("Lokale Eingabe benötigt eine explizite Dauer", "Local input requires an explicit duration"))
 		}
 		t, err := favoriteBySelector(m.snap.Templates, "#"+q.Shortcut)
 		if err != nil {
-			return q, local, err
+			return plan, err
 		}
-		q.Name, q.Duration = t.Name, 0
-		q.Duration, err = parseDuration(t.Duration)
+		plan, err = favoritePlan(*t)
 		if err != nil {
-			return q, local, err
+			return plan, err
 		}
-		local = t.BrowserOnly
 	}
-	if q.Name == "" {
-		q.Name = "Timer"
+	if plan.Name == "" {
+		plan.Name = "Timer"
 	}
-	if !local && !m.serverOnline() {
-		return q, local, errors.New(tr("Server offline – ! für lokale Timer", "Server offline – ! for local timers"))
+	return plan, m.validateStart(plan)
+}
+func (m tuiModel) validateStart(plan startPlan) error {
+	if plan.local && m.locals == nil {
+		return errors.New(tr("Lokale Timer nicht verfügbar", "Local timers unavailable"))
 	}
-	return q, local, nil
+	if !plan.local && !m.serverOnline() {
+		return errors.New(tr("Server offline – ! für lokale Timer", "Server offline – ! for local timers"))
+	}
+	return nil
+}
+func (m tuiModel) startPreview() (protocol.QuickInput, bool, error) {
+	plan, err := m.planStart(m.input)
+	return plan.QuickInput, plan.local, err
 }
 
 func (m *tuiModel) rememberStart(t protocol.TimerView) {
@@ -61,7 +95,7 @@ func (m *tuiModel) rememberStart(t protocol.TimerView) {
 		m.localHistory = m.localHistory[len(m.localHistory)-5:]
 	}
 }
-func (m tuiModel) startHistory() []string {
+func (m tuiModel) startHistory() []protocol.RecentTimer {
 	items := append([]protocol.RecentTimer(nil), m.snap.Recent...)
 	for i := range items {
 		if !items[i].BrowserOnly {
@@ -70,18 +104,15 @@ func (m tuiModel) startHistory() []string {
 	}
 	items = append(items, m.localHistory...)
 	sort.SliceStable(items, func(i, j int) bool { return items[i].StartedAtMS > items[j].StartedAtMS })
-	var result []string
-	for _, r := range items {
-		if len(result) == 5 {
-			break
-		}
-		prefix := ""
-		if r.BrowserOnly && !m.localOnly {
-			prefix = "!"
-		}
-		result = append(result, strings.TrimSpace(prefix+r.Duration+" "+r.Name))
+	return items[:min(5, len(items))]
+}
+
+func (m tuiModel) historyText(r protocol.RecentTimer) string {
+	prefix := ""
+	if r.BrowserOnly && !m.localOnly {
+		prefix = "!"
 	}
-	return result
+	return strings.TrimSpace(prefix + r.Duration + " " + r.Name)
 }
 
 // The signed amount is validated independently of the changing countdown.
@@ -138,12 +169,12 @@ func (m tuiModel) editInput(key, text string) (tuiModel, tea.Cmd) {
 			m.mode, m.input = m.previousMode, ""
 			return m.control(id, "adjust", d.String())
 		}
-		if _, _, err := m.startPreview(); err != nil {
+		plan, err := m.planStart(m.input)
+		if err != nil {
 			return m, nil
 		}
-		entry := m.input
 		m.mode, m.input = m.previousMode, ""
-		return m.create(entry, key == "alt+enter")
+		return m, plan.command(m.locals, key == "alt+enter")
 	case "up", "down":
 		if m.mode != newMode {
 			return m, nil
@@ -153,13 +184,13 @@ func (m tuiModel) editInput(key, text string) (tuiModel, tea.Cmd) {
 				m.draft = m.input
 			}
 			m.historyIndex++
-			m.input = m.history[m.historyIndex]
+			m.input = m.historyText(m.history[m.historyIndex])
 		} else if key == "down" && m.historyIndex >= 0 {
 			m.historyIndex--
 			if m.historyIndex < 0 {
 				m.input = m.draft
 			} else {
-				m.input = m.history[m.historyIndex]
+				m.input = m.historyText(m.history[m.historyIndex])
 			}
 		}
 	case "backspace":

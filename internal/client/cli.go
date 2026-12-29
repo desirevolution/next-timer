@@ -149,7 +149,7 @@ func RunWithClientOptions(args []string, opt Options) error {
 			return nil
 		}
 		if opt.Local {
-			return runTUILocal(0, "", false)
+			return runTUILocal()
 		}
 		return runTUI()
 	}

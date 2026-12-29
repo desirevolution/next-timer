@@ -37,7 +37,7 @@ func TestLocalFavoriteAndLocalControls(t *testing.T) {
 	m := sampleTUI()
 	m.locals = &localStore{}
 	m.snap.Templates = []protocol.Template{{ID: "a", Name: "Lokal", Duration: "1m", BrowserOnly: true}}
-	cmd := startFavoriteCmd(m.snap.Templates[0], m.locals, false, false)
+	_, cmd := m.favorite(m.snap.Templates[0], false)
 	msg := cmd().(actionMsg)
 	if msg.err != nil || msg.started == nil || !msg.started.Local {
 		t.Fatalf("expected local favorite: %+v", msg)

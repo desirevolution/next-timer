@@ -121,7 +121,11 @@ func TestR62TUIConfiguredShortcutsAndSharedInput(t *testing.T) {
 		t.Fatalf("alt shortcut: %+v", msg)
 	}
 	for _, input := range []string{"!1h 30m Workshop", "#0"} {
-		msg = createCmd(input, m.snap.Templates, m.locals, false, true)().(actionMsg)
+		plan, err := m.planStart(input)
+		if err != nil {
+			t.Fatalf("invalid input %q: %v", input, err)
+		}
+		msg = plan.command(m.locals, true)().(actionMsg)
 		if msg.err != nil || msg.started == nil || !msg.started.Local || !msg.stayInOverview {
 			t.Fatalf("input %q: %+v", input, msg)
 		}
@@ -130,11 +134,12 @@ func TestR62TUIConfiguredShortcutsAndSharedInput(t *testing.T) {
 		}
 	}
 	for _, input := range []string{"!#0", "#1", "!169h", "!1s " + strings.Repeat("ä", 81)} {
-		if msg := createCmd(input, m.snap.Templates, m.locals, false, false)().(actionMsg); msg.err == nil {
+		if _, err := m.planStart(input); err == nil {
 			t.Fatalf("accepted %q", input)
 		}
 	}
-	if msg := createCmd("#0", m.snap.Templates, m.locals, true, false)().(actionMsg); msg.err == nil {
+	m.localOnly = true
+	if _, err := m.planStart("#0"); err == nil {
 		t.Fatal("local mode accepted server shortcut")
 	}
 }
