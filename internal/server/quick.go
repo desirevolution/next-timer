@@ -116,11 +116,7 @@ func (s *Service) StopNext() *TimerView {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := time.Now()
-	for _, timer := range s.timers {
-		if timer.Status == "running" && !timer.Deadline.After(now) {
-			s.finishLocked(timer, now)
-		}
-	}
+	s.expireDueLocked(now)
 	target := s.focusLocked()
 	if target == nil {
 		return nil

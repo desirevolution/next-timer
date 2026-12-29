@@ -10,7 +10,7 @@ MODULES={
     'sort':('favorite-sort.js',['enableFavoriteSorting']),
     'alerts':('alerts.js',['alertFinished','initBrowserAlarms','getDefaults','saveDefaults','permission','requestNotifications','unlockAudio','playFinishSound']),
     'standalone':('standalone-store.js',['createStandaloneAPI']),
-    'quick':('quick-timer.js',['parseQuickTimer']),
+    'quick':('quick-timer.js',['parseQuickTimer','parseQuickInput']),
     'recent':('recent-timers.js',['RecentTimers']),
     'progress':('progress-audio.js',['ProgressScheduler','ProgressSound','readProgressSettings','saveProgressSettings']),
 }

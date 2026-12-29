@@ -130,7 +130,7 @@ See [`.env.example`](.env.example) for all Docker settings. Main options:
 | `AWTRIX_FINISH_EFFECT` | Effect displayed when a timer expires |
 | `TIMER_ALARM_WEBHOOK_URL` | Optional POST webhook for `timer.finished` |
 
-AWTRIX and webhook are disabled when their URLs are empty. The webhook fires for regular expiry, not manual stop. To build binaries, use **Go 1.25+**:
+AWTRIX and webhook are disabled when their URLs are empty. The webhook fires for regular expiry, not manual stop. To build binaries, use **Go 1.26+**:
 
 ```sh
 go test ./...

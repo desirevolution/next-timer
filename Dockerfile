@@ -5,11 +5,10 @@ WORKDIR /src
 ARG TARGETOS
 ARG TARGETARCH
 ARG NEXTTIMER_VERSION=dev
-COPY go.mod ./
+COPY go.mod go.sum ./
+RUN go mod download
 COPY cmd/ ./cmd/
 COPY internal/ ./internal/
-# Resolve Bubble Tea dependencies for the standalone terminal client.
-RUN go mod tidy
 RUN --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
     go build -trimpath -ldflags="-s -w -X github.com/desirevolution/next-timer/internal/server.AppVersion=${NEXTTIMER_VERSION}" -o /out/nexttimer-server ./cmd/nexttimer-server

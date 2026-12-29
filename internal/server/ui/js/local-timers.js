@@ -83,9 +83,10 @@ export class LocalTimers {
     catch(error){console.warn('NextTimer: completion could not be persisted',error);}
     this.onChange();
   }
-  save() {
-    try { localStorage.setItem(KEY, JSON.stringify(this.timers)); }
+  save(next) {
+    try { localStorage.setItem(KEY, JSON.stringify(next)); }
     catch { throw Error('Lokale Timer können nicht gespeichert werden (Browserspeicher voll oder gesperrt).'); }
+    this.timers=next;
     this.onChange();
   }
   all() { return this.timers; }
@@ -94,45 +95,55 @@ export class LocalTimers {
     const now = Date.now();
     const t = {id:'local-'+(crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`),name:(name || '').trim() || 'Timer',duration_ms:ms,
       remaining_ms:ms,deadline_ms:now+ms,created_at_ms:now,finished_at_ms:0,status:'running',local:true,sound:options.sound!==false,notify:options.notify!==false,alarm:options.alarm??null};
-    this.timers.push(t);
-    this.save();
+    this.save([...this.timers,t]);
     return t;
   }
   control(id, action, delta = 0) {
-    const t = this.timers.find(x => x.id === id);
+    const original = this.timers.find(x => x.id === id);
+    const t = original && {...original};
     if (!t) throw Error('Lokaler Timer nicht gefunden.');
     const now = Date.now();
     const remain = t.status === 'running' ? Math.max(0,t.deadline_ms-now) : t.remaining_ms;
-    if (t.status === 'running' && remain <= 0) this.finish(t, now);
+    if (t.status === 'running' && remain <= 0) this.tick(now);
+    if(original.status==='finished') t.status='finished';
     if (action === 'stop') {
-      if(t.status==='running'||t.status==='paused')this.completed(t,now);
-      this.timers = this.timers.filter(x => x.id !== id);this.save();return;
+      this.save(this.timers.filter(x => x.id !== id));
+      if(t.status!=='finished') this.completed(t,now);
+      return;
     }
     if (action === 'pause' && t.status === 'running') {t.remaining_ms=remain;t.status='paused';}
     else if (action === 'resume' && t.status === 'paused') {t.deadline_ms=now+t.remaining_ms;t.status='running';}
     else if (action === 'adjust' && (t.status === 'running' || t.status === 'paused')) {
-      if (remain+delta <= 0) {this.finish(t,now,true);this.save();return;}
+      if (remain+delta <= 0) {t.status='finished';t.remaining_ms=0;t.finished_at_ms=now;
+        this.save(this.timers.map(x=>x===original?t:x));
+        this.completed(t,now);this.onFinish(t);return;}
       if (remain+delta > MAX_DURATION) throw Error('Maximale Restzeit: 168h.');
       t.remaining_ms=remain+delta;
-      t.duration_ms=Math.max(1000,t.duration_ms+delta);
+      if(t.duration_ms+delta>MAX_DURATION || t.duration_ms+delta<1000)
+        throw Error('Dauer muss zwischen 1s und 168h liegen.');
+      t.duration_ms+=delta;
       if (t.status === 'running') t.deadline_ms=now+t.remaining_ms;
     } else throw Error('Aktion für den aktuellen Zustand nicht möglich.');
-    this.save();
+    this.save(this.timers.map(x=>x===original?t:x));
   }
-  finish(t, now, adjusted=false) {
+  finish(t, now) {
     if(t.status === 'finished') return;
-    const ended=!adjusted && t.status==='running' ? Math.min(now,t.deadline_ms) : now;
+    const ended=Math.min(now,t.deadline_ms);
     t.status='finished';t.remaining_ms=0;t.finished_at_ms=now;
     this.completed(t,ended);
     this.onFinish(t);
   }
-  tick() {
-    const now=Date.now();let changed=false;
+  tick(now=Date.now()) {
+    let changed=false;
     for(const t of this.timers) {
       if(t.status === 'running' && t.deadline_ms <= now) {this.finish(t,now);changed=true;}
     }
     const before=this.timers.length;
     this.timers=this.timers.filter(t=>t.status!=='finished'||now-t.finished_at_ms<TTL);
-    if(changed||this.timers.length!==before) this.save();
+    if(changed||this.timers.length!==before) {
+      // Expiration is authoritative even when storage is unavailable.
+      try {this.save(this.timers);}
+      catch(error){console.warn(error);this.onChange();}
+    }
   }
 }

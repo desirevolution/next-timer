@@ -1,10 +1,10 @@
-import {RecentTimers} from './recent-timers.js?v=45';
-import {ProgressScheduler, ProgressSound, readProgressSettings, saveProgressSettings} from './progress-audio.js?v=45';
-import {enableFavoriteSorting} from './favorite-sort.js?v=45';
-import {createStandaloneAPI} from './standalone-store.js?v=45';
-import {LocalTimers, durationMilliseconds, formatDurationText} from './local-timers.js?v=45';
-import {parseQuickTimer,parseQuickInput} from './quick-timer.js?v=45';
-import {alertFinished, initBrowserAlarms, getDefaults, saveDefaults, permission, requestNotifications, unlockAudio, playFinishSound} from './alerts.js?v=45';
+import {RecentTimers} from './recent-timers.js?v=46';
+import {ProgressScheduler, ProgressSound, readProgressSettings, saveProgressSettings} from './progress-audio.js?v=46';
+import {enableFavoriteSorting} from './favorite-sort.js?v=46';
+import {createStandaloneAPI} from './standalone-store.js?v=46';
+import {LocalTimers, durationMilliseconds, formatDurationText} from './local-timers.js?v=46';
+import {parseQuickTimer,parseQuickInput} from './quick-timer.js?v=46';
+import {alertFinished, initBrowserAlarms, getDefaults, saveDefaults, permission, requestNotifications, unlockAudio, playFinishSound} from './alerts.js?v=46';
 
 const $ = id => document.getElementById(id);
 const STANDALONE = document.documentElement.dataset.mode === 'standalone';
