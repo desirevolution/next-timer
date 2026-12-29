@@ -49,8 +49,8 @@ with sync_playwright() as pw:
         assert page.locator('#repeat-last').inner_text().find('Langer Timername')>=0
         page.locator('#open-settings').click()
         if width<=600:
-            assert page.locator('.mobile-app-details').is_visible()
-            assert 'dev-v49' in page.locator('.mobile-app-details').inner_text()
+            assert page.locator('#settings-general-section').is_visible()
+            assert 'dev-v50' in page.locator('#settings-general-section').inner_text()
             page.locator('#settings-shortcuts').click()
             assert page.locator('#shortcuts-dialog').is_visible()
             page.keyboard.press('Escape')

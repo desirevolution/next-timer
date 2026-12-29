@@ -24,7 +24,7 @@ with sync_playwright() as pw:
         page.locator('#open-settings').click()
         assert page.locator('#settings-title').inner_text()=='Settings'
         assert page.locator('#language-select').input_value()=='auto'
-        assert page.locator('#language-select').evaluate("el=>el.closest('.settings-section')?.querySelector('h3')?.textContent")=='Language'
+        assert page.locator('#language-select').evaluate("el=>el.closest('.settings-section')?.querySelector('.settings-section-label strong')?.textContent")=='General'
         page.locator('#language-select').select_option('de')
         page.wait_for_function("document.documentElement.lang==='de' && document.querySelector('#settings-title').textContent==='Einstellungen'")
         assert page.evaluate("localStorage.getItem('nexttimer.language.v1')")=='de'

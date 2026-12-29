@@ -50,6 +50,7 @@ with sync_playwright() as pw:
         assert not errors,errors
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
         page.locator('#open-settings').click()
+        page.locator('#settings-data-section > summary').click()
         with page.expect_download() as download:
             page.locator('#standalone-export').click()
         backup=json.loads(Path(download.value.path()).read_text())

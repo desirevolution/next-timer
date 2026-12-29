@@ -258,8 +258,6 @@ kbd{display:inline-block;border:1px solid #5d748a;border-radius:5px;padding:2px 
 }
 #favorite-dialog .dialog-field > input:focus-visible,
 #favorite-dialog .dialog-field > select:focus-visible { outline-offset: 1px; }
-.language-settings select { width: 100%; max-width: 280px; min-height: 44px; }
-.language-settings label { margin-top: 10px; }
 
 /* v38: compact, single-surface expired timer list. */
 .alarm-banner{background:#271e29;border-color:#88505c;padding:12px 15px}
@@ -352,10 +350,6 @@ kbd{display:inline-block;border:1px solid #5d748a;border-radius:5px;padding:2px 
 }
 
 /* v44: optional per-browser progress audio; the end alarm keeps its own settings. */
-.progress-sound-settings{display:grid;gap:12px}
-.progress-sound-settings>h3{margin:0}
-.progress-sound-settings>.subtle{margin:0!important}
-.progress-sound-settings .check-option{margin:0;align-items:flex-start}
 .progress-sound-threshold{display:grid;gap:7px;padding:0 0 2px 28px}
 .progress-sound-threshold[hidden],.progress-audio-warning[hidden]{display:none}
 .progress-sound-threshold select{width:100%;max-width:280px;min-height:44px}
@@ -375,7 +369,7 @@ kbd{display:inline-block;border:1px solid #5d748a;border-radius:5px;padding:2px 
 .clock{font-size:clamp(1.65rem,30cqi,6.7rem)}
 .clock[data-long]{font-size:clamp(1.25rem,18cqi,6.7rem)}
 #quick-start,.fav-header-actions button,.hero-footer button,.group-rename-button,.progress-sound-preview button,#settings-shortcuts{display:inline-flex;align-items:center;justify-content:center;gap:6px}
-#sort-mobile-label,.mobile-app-details{display:none}
+#sort-mobile-label{display:none}
 .quick-toolbar{position:relative;margin-top:8px}
 .quick-presets{padding:0 50px 0 0;gap:6px;flex-wrap:wrap;overflow:visible}
 .quick-presets button{min-width:44px;min-height:44px;padding:5px 9px}
@@ -398,7 +392,7 @@ kbd{display:inline-block;border:1px solid #5d748a;border-radius:5px;padding:2px 
   .brand{gap:8px;min-width:0}
   .brand h1{font-size:1.2rem}
   .app-version,#open-shortcuts,#sort-desktop-label{display:none}
-  #sort-mobile-label,.mobile-app-details{display:block}
+  #sort-mobile-label{display:block}
   .header-actions{gap:10px;flex-shrink:0}
   .connection{gap:0}
   .connection #connect{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
@@ -470,3 +464,30 @@ kbd{display:inline-block;border:1px solid #5d748a;border-radius:5px;padding:2px 
   }
   .adjust-dialog .dialog-scroll{flex:0 1 auto;scrollbar-gutter:auto}
 }
+
+
+/* R5.3: four independent, native settings disclosures. */
+.settings-scroll{display:flex;flex-direction:column;gap:8px}
+.settings-scroll>.settings-section{border:1px solid var(--stroke);border-radius:12px;margin:0;padding:0;flex-shrink:0;min-width:0}
+.settings-section>summary{list-style:none;display:flex;align-items:center;gap:11px;min-height:60px;padding:10px 12px}
+.settings-section>summary::-webkit-details-marker{display:none}
+.settings-section>summary>.icon:first-child{color:var(--accent);width:22px;height:22px}
+.settings-section>summary>.icon:last-child{color:var(--muted);margin-left:auto;transition:transform .15s}
+.settings-section[open]>summary>.icon:last-child{transform:rotate(180deg)}
+.settings-section-label{display:grid;gap:2px;min-width:0}
+.settings-section-label strong{font-size:.96rem}
+.settings-section-label small{font-size:.77rem;color:var(--muted);font-weight:400;line-height:1.35}
+.settings-body{border-top:1px solid var(--stroke);padding:12px;min-width:0}
+.settings-body>:first-child{margin-top:0}
+.settings-body>:last-child{margin-bottom:0}
+#language-select{width:100%;max-width:280px;min-height:44px}
+.settings-app-info{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:.85rem;color:var(--muted)}
+.settings-app-info strong{color:var(--fg);overflow-wrap:anywhere}
+#progress-sound-settings[open] .settings-body{display:grid;gap:12px}
+#progress-sound-settings .check-option{margin:0;align-items:flex-start}
+.settings-backup{border-bottom:1px solid var(--stroke);padding-bottom:12px;margin-bottom:12px}
+.settings-backup .form-actions button{flex:1 1 190px}
+.settings-link{display:inline-flex;align-items:center;min-height:44px;overflow-wrap:anywhere}
+#fav-hint{margin:0 0 12px}
+.sort-main .drag-handle:focus-visible{color:var(--accent)}
+@media(max-width:360px){#sort-toggle[aria-pressed="true"] #sort-mobile-label{display:block!important}}

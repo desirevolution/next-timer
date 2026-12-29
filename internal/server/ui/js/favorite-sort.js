@@ -1,6 +1,6 @@
 // Native pointer events, no dependency. The drag handle alone starts sorting;
 // ordinary cards remain clickable. Works with mouse, pen and touch.
-export function enableFavoriteSorting(container,onCommit,onCancel) {
+export function enableFavoriteSorting(container,onCommit,onCancel,canSort=()=>true) {
   let active=null;
   const allIDs=()=>[...container.querySelectorAll('.fav-card:not(.drag-ghost)')].map(card=>card.dataset.id);
   const reduced=()=>window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -53,9 +53,9 @@ export function enableFavoriteSorting(container,onCommit,onCancel) {
   container.addEventListener('pointerdown',e=>{
     const handle=e.target.closest('.drag-handle');
     const card=handle?.closest('.fav-card');
-    if(!card||!container.contains(card)||e.button!==0||active)return;
+    if(!card||!container.contains(card)||e.button!==0||active||!canSort())return;
     e.preventDefault();
-    active={card,pointerId:e.pointerId,x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,changed:false,frame:0};
+    active={card,pointerId:e.pointerId,x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,changed:false,frame:0,original:allIDs()};
     container.setPointerCapture(e.pointerId);
   });
   // Document listeners support the case where capture was lost mid-drag.
@@ -80,13 +80,30 @@ export function enableFavoriteSorting(container,onCommit,onCancel) {
     a.ghost?.remove();
     a.card.classList.remove('dragging');
     if(container.hasPointerCapture(e.pointerId))container.releasePointerCapture(e.pointerId);
-    if(cancelled){if(a.changed)onCancel();return;}
-    if(a.changed)onCommit(allIDs());
+    const ids=allIDs();
+    if(cancelled||!a.changed||ids.every((id,i)=>id===a.original[i])){onCancel();return;}
+    onCommit(ids);
   }
+  // A focused drag handle is also a keyboard reorder control. Each arrow
+  // moves exactly one position in its group, with no change to shortcut IDs.
+  container.addEventListener('keydown',e=>{
+    const handle=e.target.closest('.drag-handle'), card=handle?.closest('.fav-card');
+    const direction=['ArrowUp','ArrowLeft'].includes(e.key)?-1:['ArrowDown','ArrowRight'].includes(e.key)?1:0;
+    if(!card||!direction||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
+    e.preventDefault();
+    if(e.repeat||active||!canSort())return;
+    const target=direction<0?card.previousElementSibling:card.nextElementSibling;
+    if(!target?.classList.contains('fav-card'))return;
+    if(direction<0)target.before(card);else target.after(card);
+    handle.focus({preventScroll:true});
+    handle.scrollIntoView({block:'nearest',inline:'nearest'});
+    onCommit(allIDs());
+  });
   // Pointer capture keeps the stream on the container even after DOM reordering.
   container.addEventListener('pointermove',track);
   document.addEventListener('pointerup',e=>finish(e));
   document.addEventListener('pointercancel',e=>finish(e,true));
+  container.addEventListener('lostpointercapture',e=>finish(e,true));
   // If the window loses focus, never save a partially completed drag.
   window.addEventListener('blur',()=>{if(active)finish({pointerId:active.pointerId},true);});
   return {isDragging:()=>!!active};

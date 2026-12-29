@@ -34,6 +34,7 @@ with sync_playwright() as pw:
         page.add_script_tag(content=(root/'internal/server/ui/js/i18n.js').read_text())
         page.add_script_tag(content=ns['browser_bundle']())
         page.locator('#open-settings').click()
+        page.locator('#progress-sound-settings > summary').click()
         assert page.locator('#progress-milestones').is_checked() is False
         assert page.locator('#progress-ticking').is_checked() is False
         assert page.locator('#progress-min-duration').input_value()=='60'
@@ -56,10 +57,11 @@ with sync_playwright() as pw:
         page.wait_for_function('audioEvents.filter(x=>x[0]==="tick").length===3')
         assert page.locator('#progress-audio-warning').is_hidden()
         page.locator('#language-select').select_option('en')
-        page.wait_for_function('document.querySelector("#progress-sound-title").textContent==="Sounds"')
+        page.wait_for_function('document.querySelector("#progress-sound-title").textContent==="Progress sounds"')
         assert page.locator('label[for="progress-min-duration"]').inner_text()=='Minimum duration for progress cues'
         page.locator('#language-select').select_option('de')
-        page.wait_for_function('document.querySelector("#progress-sound-title").textContent==="Töne"')
+        page.wait_for_function('document.querySelector("#progress-sound-title").textContent==="Fortschrittstöne"')
+        page.locator('#settings-data-section > summary').click()
         with page.expect_download() as download:
             page.locator('#standalone-export').click()
         backup=json.loads(Path(download.value.path()).read_text())

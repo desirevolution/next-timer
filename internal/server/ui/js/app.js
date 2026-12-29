@@ -1,14 +1,14 @@
-import {createStateSync} from './state.js?v=49';
-import {createTimerView} from './timer-view.js?v=49';
-import {createFavoritesView} from './favorites.js?v=49';
-import {initProgressSettings} from './settings.js?v=49';
-import {initShortcuts} from './shortcuts.js?v=49';
-import {RecentTimers} from './recent-timers.js?v=49';
-import {enableFavoriteSorting} from './favorite-sort.js?v=49';
-import {createStandaloneAPI} from './standalone-store.js?v=49';
-import {LocalTimers, durationMilliseconds, formatDurationText, parseAdjustment, adjustmentRemaining} from './local-timers.js?v=49';
-import {parseQuickTimer,parseQuickInput} from './quick-timer.js?v=49';
-import {alertFinished, initBrowserAlarms, getDefaults, saveDefaults, permission, requestNotifications, unlockAudio, playFinishSound} from './alerts.js?v=49';
+import {createStateSync} from './state.js?v=50';
+import {createTimerView} from './timer-view.js?v=50';
+import {createFavoritesView} from './favorites.js?v=50';
+import {initProgressSettings} from './settings.js?v=50';
+import {initShortcuts} from './shortcuts.js?v=50';
+import {RecentTimers} from './recent-timers.js?v=50';
+import {enableFavoriteSorting} from './favorite-sort.js?v=50';
+import {createStandaloneAPI} from './standalone-store.js?v=50';
+import {LocalTimers, durationMilliseconds, formatDurationText, parseAdjustment, adjustmentRemaining} from './local-timers.js?v=50';
+import {parseQuickTimer,parseQuickInput} from './quick-timer.js?v=50';
+import {alertFinished, initBrowserAlarms, getDefaults, saveDefaults, permission, requestNotifications, unlockAudio, playFinishSound} from './alerts.js?v=50';
 
 const $ = id => document.getElementById(id);
 const STANDALONE = document.documentElement.dataset.mode === 'standalone';
@@ -132,7 +132,7 @@ async function repeatLast(){
   }
   return startTimer(last.duration,last.name,null,{browser_only:true,sound:last.sound,notify:last.notify,alarm:last.alarm??null});
 }
-const {render:renderFavorites,highlightGroupPicks}=createFavoritesView({$,L,STANDALONE,esc,durationLabel,button,icon});
+const {render:renderFavorites,highlightGroupPicks,focusFavorite,focusGroup}=createFavoritesView({$,L,STANDALONE,esc,durationLabel,button,icon});
 function drawFavorites(force=false){renderFavorites(current,sorting,dragSort,force);}
 $('edit-group').addEventListener('input',()=>highlightGroupPicks('edit'));
 const view=createTimerView({$,L,STANDALONE,esc,fmt,durationLabel,button,remaining,icon});
@@ -148,29 +148,37 @@ function draw(){
   refreshTime(focus);
   drawFavorites();
 }
+async function saveOrder(path,body,started,finished){
+  if(savingOrder)return;
+  savingOrder=true;
+  $('favorites').setAttribute('aria-busy','true');
+  $('sort-toggle').disabled=true;
+  sortStatus(started);
+  try{await mutate(path,'PUT',body);sortStatus(finished);}
+  catch(e){sortStatus(e.message,true);await reload().catch(()=>{});}
+  finally{
+    savingOrder=false;
+    $('favorites').removeAttribute('aria-busy');
+    $('sort-toggle').disabled=false;
+    // A rejected request or unchanged snapshot must undo optimistic DOM moves.
+    drawFavorites(true);
+  }
+}
 async function commitOrder(ids){
   if(savingOrder)return;
   const original=(current.templates||[]).map(x=>x.id);
-  if(ids.join('|')===original.join('|'))return;
-  savingOrder=true;
-  sortStatus('Speichere Reihenfolge …');
-  try{await mutate('/templates/order','PUT',{ids});sortStatus('Reihenfolge gespeichert.');}
-  catch(e){sortStatus(e.message,true);await reload().catch(()=>{});}
-  finally{savingOrder=false;}
+  if(ids.length===original.length&&ids.every((id,i)=>id===original[i]))return;
+  await saveOrder('/templates/order',{ids},'Speichere Reihenfolge …','Reihenfolge gespeichert.');
 }
-const dragSort=enableFavoriteSorting($('favorites'),commitOrder,()=>drawFavorites(true));
+const dragSort=enableFavoriteSorting($('favorites'),commitOrder,()=>drawFavorites(true),()=>sorting&&!savingOrder);
 async function moveGroup(name, delta) {
-  if(savingOrder)return;
+  if(savingOrder||dragSort.isDragging())return;
   const groups=[...(current.groups||[])];
   const index=groups.findIndex(g=>g.toLowerCase()===name.toLowerCase());
   const target=index+delta;
   if(index<0||target<0||target>=groups.length)return;
   [groups[index],groups[target]]=[groups[target],groups[index]];
-  savingOrder=true;
-  sortStatus('Speichere Gruppenreihenfolge …');
-  try {await mutate('/groups/order','PUT',{groups});sortStatus('Gruppenreihenfolge gespeichert.');}
-  catch(e){sortStatus(e.message,true);await reload().catch(()=>{});}
-  finally {savingOrder=false;}
+  await saveOrder('/groups/order',{groups},'Speichere Gruppenreihenfolge …','Gruppenreihenfolge gespeichert.');
 }
 async function timerControl(id, action, deltaText) {
   const delta=action==='adjust'?(typeof deltaText==='number'?deltaText:parseAdjustment(deltaText||'+1m')):0;
@@ -508,7 +516,10 @@ function openFavoriteEditor(fav=null,{group="",timer=null}={}) {
   $('edit-name').focus();
 }
 $('edit-cancel').addEventListener('click',()=>$('favorite-dialog').close());
-$('favorite-dialog').addEventListener('close',()=>{editID=null;$('edit-form').reset();$('edit-error').textContent='';});
+$('favorite-dialog').addEventListener('close',()=>{
+  if(editID&&document.activeElement===document.body)focusFavorite(editID,sorting?'edit-fav':'start-fav');
+  editID=null;$('edit-form').reset();$('edit-error').textContent='';
+});
 $('edit-form').addEventListener('submit',async e=>{
   e.preventDefault();
   $('edit-submit').disabled=true;
@@ -521,10 +532,12 @@ $('edit-form').addEventListener('submit',async e=>{
     const shortcut=$('edit-shortcut').value;
     if(shortcut && (current.templates||[]).some(f=>f.id!==editID && f.shortcut===shortcut))throw Error(`Schnellstart #${shortcut} ist bereits vergeben.`);
     const payload={name,duration:normalized.duration,group:$('edit-group').value.trim(),shortcut,browser_only:STANDALONE||$('edit-browser-only').checked,alarm:profileValues('edit-')};
-    await mutate(editID?'/templates/'+encodeURIComponent(editID):'/templates',editID?'PUT':'POST',payload);
+    const targetID=editID;
+    const saved=await mutate(targetID?'/templates/'+encodeURIComponent(targetID):'/templates',targetID?'PUT':'POST',payload);
     $('favorite-dialog').close();
-    // No toast needed: the newly saved favorite is immediately visible.
-    $('fav-title').scrollIntoView({block:'nearest',behavior:window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+    // Saving can replace the original row. Restore the corresponding action,
+    // even after a favorite is moved into another group.
+    if(targetID||saved?.id)focusFavorite(targetID||saved.id,sorting?'edit-fav':'start-fav');
   } catch(error) {$('edit-error').textContent=error.message;}
   finally {$('edit-submit').disabled=false;}
 });
@@ -576,18 +589,22 @@ $('confirm-ok').addEventListener('click',()=>{
   if(run)Promise.resolve().then(run).catch(err=>message(err.message,true));
 });
 $('group-cancel').addEventListener('click',()=>$('group-dialog').close());
-$('group-dialog').addEventListener('close',()=>{renameGroup=null;$('group-error').textContent='';});
+$('group-dialog').addEventListener('close',()=>{
+  if(renameGroup&&document.activeElement===document.body)focusGroup(renameGroup,'rename-group');
+  renameGroup=null;$('group-error').textContent='';
+});
 $('group-form').addEventListener('submit',async e=>{
   e.preventDefault();if(!renameGroup)return;
   $('group-submit').disabled=true;
   try {
-    await mutate('/groups/'+encodeURIComponent(renameGroup),'PUT',{name:$('group-rename').value.trim()});
-    $('group-dialog').close();message('Gruppe umbenannt.');
+    const name=$('group-rename').value.trim();
+    await mutate('/groups/'+encodeURIComponent(renameGroup),'PUT',{name});
+    $('group-dialog').close();focusGroup(name,'rename-group');message('Gruppe umbenannt.');
   } catch(error) {$('group-error').textContent=error.message;}
   finally {$('group-submit').disabled=false;}
 });
 $('sort-toggle').addEventListener('click',()=>{
-  if(savingOrder)return;
+  if(savingOrder||dragSort.isDragging())return;
   sorting=!sorting;
   sortStatus();
   drawFavorites(true);
@@ -615,6 +632,7 @@ document.addEventListener('click',e=>{
   const button=e.target.closest('button[data-action]');
   if(!button)return;
   const {action,id}=button.dataset;
+  if(button.closest('#favorites')&&(savingOrder||dragSort.isDragging()))return;
   if(button.closest('.timer-menu'))view.closeMenu(true);
   if(action==='change-time'){openAdjustment(id);return;}
   if(action==='repeat-last') {perform(()=>repeatLast()).then(ok=>{if(ok && document.activeElement===button)button.blur();});return;}
@@ -687,6 +705,11 @@ reload().catch(()=>{
   if(!STANDALONE)message('Server nicht erreichbar. Lokale Timer funktionieren offline; gespeicherte Favoriten können lokal gestartet werden.',false);
 });
 if(STANDALONE){
+  const backupStatus=(text='',error=false)=>{
+    const el=$('backup-status');
+    el.hidden=!text;el.textContent=text;el.classList.toggle('error',error);
+  };
+  $('standalone-import-trigger').addEventListener('click',()=>$('standalone-import').click());
   $('standalone-export')?.addEventListener('click',()=>{
     const data=JSON.stringify({...standaloneStore.exportBackup(localTimers.all()),recent:recentTimers.all(),last_finished:localTimers.lastFinished},null,2);
     const url=URL.createObjectURL(new Blob([data],{type:'application/json'}));
@@ -695,18 +718,21 @@ if(STANDALONE){
   });
   $('standalone-import')?.addEventListener('change',async e=>{
     const file=e.target.files?.[0];if(!file)return;
+    backupStatus();
     try{
       const raw=JSON.parse(await file.text());
       const data=standaloneStore.importBackup(raw);
       confirmAction({title:'Sicherung wiederherstellen?',description:'Alle vorhandenen lokalen Favoriten und Timer werden durch diese Sicherung ersetzt.',label:'Wiederherstellen',danger:true,run:async()=>{
-        standaloneStore.replaceFavorites(data.favorites);
-        recentTimers.replace(raw.recent || []);
-        localTimers.restoreLastFinished(raw.last_finished??null);
-        localStorage.setItem('nexttimer.local-timers.v1',JSON.stringify(data.timers));
-        localTimers.timers=localTimers.read();
-        await reload();message('Sicherung importiert.');
+        try{
+          standaloneStore.replaceFavorites(data.favorites);
+          recentTimers.replace(raw.recent || []);
+          localTimers.restoreLastFinished(raw.last_finished??null);
+          localStorage.setItem('nexttimer.local-timers.v1',JSON.stringify(data.timers));
+          localTimers.timers=localTimers.read();
+          await reload();backupStatus('Sicherung importiert.');
+        }catch(error){backupStatus(error.message,true);}
       }});
-    }catch(err){message(err.message,true);}
+    }catch(err){backupStatus(err.message,true);}
     finally{e.target.value='';}
   });
 }

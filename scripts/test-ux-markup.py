@@ -14,13 +14,17 @@ assert 'id="new-section"' not in html
 assert 'id="save-favorite"' not in html
 assert "confirm(" not in js and "prompt(" not in js and "alert(" not in js
 assert 'previousOtherCount' in js and "'save-as-favorite'" in js and "'new-fav-group'" in js
-assert 'src="js/app.js?v=49"' in html
+assert 'src="js/app.js?v=50"' in html
 assert 'id="adjust-dialog"' in html
 assert html.index('id="others-section"') < html.index('aria-labelledby="fav-title"')
 assert 'timer-menu-actions' in js
 files=[ui/'index.html',ui/'sw.js',ui/'pwa-update.js',*(ui/'js').glob('*.js')]
 versions={v for f in files for v in re.findall(r'\?v=([A-Za-z0-9._-]+)',f.read_text())}
-assert versions=={'49'},versions
-assert "const VERSION = 'v49'" in (ui/'sw.js').read_text()
+assert versions=={'50'},versions
+assert "const VERSION = 'v50'" in (ui/'sw.js').read_text()
 assert '?v=40' not in ''.join(f.read_text() for f in files)
 print('Web UI structure and updated assets OK')
+for section in ('settings-general-section','settings-alarm-section','progress-sound-settings','settings-data-section'):
+    assert f'<details class="settings-section" id="{section}"' in html
+assert html.count('<details class="settings-section"')==4
+assert 'aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight"' in js

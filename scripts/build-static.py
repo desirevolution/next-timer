@@ -65,13 +65,15 @@ def build(destination:Path,version:str)->None:
     page, count = re.subn(r'<div class="connection" aria-live="polite">.*?</div>', '', page, count=1, flags=re.S)
     if count != 1: raise ValueError('Missing server connection indicator')
     # Keep backup tools inside Settings, not permanently on the start page.
-    backup='''<section class="settings-section" id="backup-settings"><h3>Daten &amp; Sicherung</h3>
+    backup='''<div id="backup-settings" class="settings-backup">
       <p class="subtle">Favoriten und lokale Timer liegen nur in diesem Browser.</p>
       <div class="form-actions"><button type="button" id="standalone-export">JSON-Backup herunterladen</button>
-      <label class="backup-import" for="standalone-import">JSON-Backup importieren</label>
-      <input id="standalone-import" type="file" accept="application/json,.json" hidden></div></section>'''
-    page, count = re.subn(r'<section class="settings-section" id="backup-settings" hidden></section>',backup,page,count=1)
+      <button type="button" id="standalone-import-trigger">JSON-Backup importieren</button>
+      <input id="standalone-import" type="file" accept="application/json,.json" hidden></div>
+      <p class="message" id="backup-status" role="status" hidden></p></div>'''
+    page, count = re.subn(r'<div id="backup-settings" hidden></div>',backup,page,count=1)
     if count != 1: raise ValueError('Missing backup slot in Settings')
+    page=page.replace('Offline-Funktionen und Reparatur','Sicherung und Offline-Funktionen')
     page=page.replace('__NEXTTIMER_VERSION__',version)
     index.write_text(page)
     # The version is part of the cache key, not the asset names. A new
@@ -79,14 +81,14 @@ def build(destination:Path,version:str)->None:
     # Tag all asset URLs with the build revision so browser/CDN caches cannot
     # mix JS from an older deployment with a new HTML shell.
     for asset in [dest/'index.html',dest/'sw.js',dest/'pwa-update.js',*(dest/'js').glob('*.js')]:
-        content = asset.read_text().replace('?v=49',f'?v={version}')
+        content = asset.read_text().replace('?v=50',f'?v={version}')
         # The manifest URL changes on each build to avoid stale install
         # metadata in browsers/CDNs. The app identity itself stays stable.
         if asset.name in ('index.html', 'sw.js'):
             content = content.replace('manifest.webmanifest', f'manifest.webmanifest?v={version}')
         asset.write_text(content)
     worker=dest/'sw.js'
-    text=worker.read_text().replace("const VERSION = 'v49';",f"const VERSION = 'static-{version}';")
+    text=worker.read_text().replace("const VERSION = 'v50';",f"const VERSION = 'static-{version}';")
     worker.write_text(text)
     # A repair page outside the SW fetch handler, scoped to this installation.
     (dest/'pwa-repair.html').write_text('''<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

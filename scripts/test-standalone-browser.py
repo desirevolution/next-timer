@@ -46,6 +46,7 @@ with sync_playwright() as pw:
     page.locator('#edit-submit').click();page.wait_for_timeout(300)
     assert 'Kaffee lang' in page.locator('#favorites').inner_text()
     page.locator('#open-settings').click()
+    page.locator('#settings-data-section > summary').click()
     page.locator('#standalone-export').click()
     page.wait_for_timeout(100)
     data=page.evaluate("JSON.parse(localStorage.getItem('nexttimer.standalone.templates.v1'))")

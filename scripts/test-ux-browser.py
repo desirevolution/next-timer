@@ -23,6 +23,7 @@ with sync_playwright() as pw:
         assert page.locator('#backup-settings').is_visible() is False
         page.locator('#open-settings').click()
         assert page.locator('#settings-dialog').evaluate('el=>el.open')
+        page.locator('#settings-data-section > summary').click()
         assert page.locator('#backup-settings').is_visible()
         page.locator('[data-close-dialog="settings-dialog"]').first.click()
         assert not page.locator('#settings-dialog').evaluate('el=>el.open')
