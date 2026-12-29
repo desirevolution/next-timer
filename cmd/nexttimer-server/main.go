@@ -131,7 +131,7 @@ func serve(c config.Config, args []string) error {
 		}
 	}()
 	if strings.TrimSpace(*alarmWebhook) != "" {
-		go server.NewAlarmWebhook(*alarmWebhook).Run(ctx, service)
+		server.NewAlarmWebhook(*alarmWebhook).Start(ctx, service)
 		log.Print("Alarm-Webhook aktiviert (nur timer.finished)")
 	}
 	if strings.TrimSpace(*awtrix) != "" {

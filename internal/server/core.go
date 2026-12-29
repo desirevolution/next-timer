@@ -32,6 +32,7 @@ type Service struct {
 	lastFinished *CompletedTimer
 	finishedTTL  time.Duration
 	subscribers  map[chan Event]struct{}
+	finishQueues map[chan TimerView]struct{}
 }
 
 var nextID atomic.Uint64

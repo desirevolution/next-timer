@@ -57,23 +57,50 @@ func (h *AlarmWebhook) send(ctx context.Context, timer TimerView) error {
 	return nil
 }
 
-func (h *AlarmWebhook) Run(ctx context.Context, s *Service) {
-	events, unsubscribe := s.Subscribe()
-	defer unsubscribe()
-	for {
+const webhookQueueSize = 64
+
+// A slow receiver must never prevent timer actions or evict earlier alarms.
+func (s *Service) enqueueFinishLocked(timer TimerView) {
+	for queue := range s.finishQueues {
 		select {
-		case <-ctx.Done():
-			return
-		case ev, ok := <-events:
-			if !ok {
-				return
-			}
-			if ev.Type != "finished" || ev.Timer == nil {
-				continue
-			}
-			if err := h.send(ctx, *ev.Timer); err != nil {
-				log.Printf("Timer-Alarm-WebHook (ID=%s): %v", ev.Timer.ID, err)
-			}
+		case queue <- timer:
+		default:
+			log.Printf("Timer-Alarm-WebHook: Warteschlange voll, Alarm verworfen (ID=%s, finished_at_ms=%d)", timer.ID, timer.FinishedAtMS)
 		}
 	}
+}
+
+// Start registers synchronously so the first HTTP request cannot race setup.
+// Each destination consumes only completed timers, in publication order.
+func (h *AlarmWebhook) Start(ctx context.Context, s *Service) <-chan struct{} {
+	queue := make(chan TimerView, webhookQueueSize)
+	done := make(chan struct{})
+	s.mu.Lock()
+	if s.finishQueues == nil {
+		s.finishQueues = make(map[chan TimerView]struct{})
+	}
+	s.finishQueues[queue] = struct{}{}
+	s.mu.Unlock()
+	go func() {
+		defer close(done)
+		defer func() {
+			s.mu.Lock()
+			delete(s.finishQueues, queue)
+			s.mu.Unlock()
+		}()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case timer := <-queue:
+				if ctx.Err() != nil {
+					return
+				}
+				if err := h.send(ctx, timer); err != nil && ctx.Err() == nil {
+					log.Printf("Timer-Alarm-WebHook (ID=%s): %v", timer.ID, err)
+				}
+			}
+		}
+	}()
+	return done
 }

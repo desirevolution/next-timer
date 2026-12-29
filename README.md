@@ -140,6 +140,10 @@ go build -o nexttimer ./cmd/nexttimer
 
 Or build Linux AMD64/ARM64 binaries with `./scripts/build-binaries-docker.sh`.
 
+### Alarm webhook delivery
+
+Each configured webhook processes completed timers in order, independently of UI updates. A slow endpoint can have one request in flight and 64 alarms waiting in memory. When full, the queue keeps pending alarms and logs the dropped incoming alarm with its timer ID and finish time. Each POST has a four-second timeout. Failed requests are logged without automatic retries. Shutdown or restart can discard outstanding alarms.
+
 ## About this project
 
 This project was built with AI assistance. I'm a lazy dev.

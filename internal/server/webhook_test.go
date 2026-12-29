@@ -36,22 +36,8 @@ func TestAlarmWebhookOnlyOnFinish(t *testing.T) {
 	}
 	h := NewAlarmWebhook(endpoint.URL)
 	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() { h.Run(ctx, s); close(done) }()
-	// Ensure subscription is installed before generating events.
-	deadline := time.Now().Add(time.Second)
-	for {
-		s.mu.Lock()
-		n := len(s.subscribers)
-		s.mu.Unlock()
-		if n > 0 {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("webhook not subscribed")
-		}
-		time.Sleep(time.Millisecond)
-	}
+	defer cancel()
+	done := h.Start(ctx, s)
 	timer := s.Start("Kaffee", time.Minute)
 	if _, err := s.Control(timer.ID, "pause", 0); err != nil {
 		t.Fatal(err)
@@ -102,5 +88,93 @@ func TestAlarmWebhookNon2xx(t *testing.T) {
 	h := NewAlarmWebhook(ep.URL)
 	if err := h.send(context.Background(), TimerView{ID: "1", FinishedAtMS: time.Now().UnixMilli()}); err == nil {
 		t.Fatal("HTTP 503 was ignored")
+	}
+}
+
+func TestSlowWebhookKeepsFinishesDuringStateTraffic(t *testing.T) {
+	s, err := NewService(filepath.Join(t.TempDir(), "data"), time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	received := make(chan string, 8)
+	release := make(chan struct{})
+	endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var payload struct {
+			Timer TimerView `json:"timer"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			t.Error(err)
+			return
+		}
+		select {
+		case received <- payload.Timer.ID:
+		case <-r.Context().Done():
+			return
+		}
+		select {
+		case <-release:
+		case <-r.Context().Done():
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer endpoint.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := NewAlarmWebhook(endpoint.URL).Start(ctx, s)
+	finish := func() string {
+		timer := s.Start("alarm", time.Minute)
+		if _, err := s.Control(timer.ID, "adjust", -time.Hour); err != nil {
+			t.Fatal(err)
+		}
+		return timer.ID
+	}
+	expect := func(id string) {
+		select {
+		case got := <-received:
+			if got != id {
+				t.Fatalf("got %s, want %s", got, id)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("missing alarm %s", id)
+		}
+	}
+	expect(finish())
+	second := finish()
+	other := s.Start("other", time.Minute)
+	for i := 0; i < 50; i++ {
+		for _, action := range []string{"pause", "resume"} {
+			if _, err := s.Control(other.ID, action, 0); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if _, err := s.Control(other.ID, "stop", 0); err != nil {
+		t.Fatal(err)
+	}
+	third := finish()
+	close(release)
+	expect(second)
+	expect(third)
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("worker still running")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.finishQueues) != 0 {
+		t.Fatal("queue still registered")
+	}
+}
+
+func TestWebhookOverflowPreservesPendingAlarms(t *testing.T) {
+	queue := make(chan TimerView, 1)
+	s := Service{finishQueues: map[chan TimerView]struct{}{queue: {}}}
+	s.enqueueFinishLocked(TimerView{ID: "first"})
+	s.enqueueFinishLocked(TimerView{ID: "second"})
+	if got := (<-queue).ID; got != "first" {
+		t.Fatalf("lost oldest alarm: %s", got)
 	}
 }

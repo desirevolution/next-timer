@@ -44,6 +44,12 @@ func (s *Service) Snapshot() Snapshot {
 }
 
 func (s *Service) publishLocked(typ string, t *Timer, now time.Time) {
+	if typ == "finished" && t != nil && len(s.finishQueues) > 0 {
+		s.enqueueFinishLocked(t.view(now))
+	}
+	if len(s.subscribers) == 0 {
+		return
+	}
 	ev := Event{Type: typ, State: s.snapshotLocked(now)}
 	if t != nil {
 		v := t.view(now)
