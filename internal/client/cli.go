@@ -75,29 +75,42 @@ func mainTimer(s protocol.Snapshot, selector string, allowPaused bool) (protocol
 		return s.Timers[number-1], nil
 	}
 	if selector == "" || selector == "focus" {
-		for _, t := range s.Timers {
-			if t.ID == s.FocusID {
-				return t, nil
-			}
-		}
 		if allowPaused {
-			for _, t := range s.Timers {
-				if t.Status == "paused" {
-					return t, nil
+			var paused *protocol.TimerView
+			for i := range s.Timers {
+				t := &s.Timers[i]
+				if t.Status != "paused" {
+					continue
 				}
+				if paused != nil {
+					return protocol.TimerView{}, errors.New("Mehrere pausierte Timer; bitte ID angeben")
+				}
+				paused = t
+			}
+			if paused != nil {
+				return *paused, nil
+			}
+			return protocol.TimerView{}, errors.New("Kein pausierter Timer")
+		}
+		for _, t := range s.Timers {
+			if t.ID == s.FocusID && t.Status == "running" {
+				return t, nil
 			}
 		}
 		return protocol.TimerView{}, errors.New("kein laufender Haupttimer; bitte Timer-ID angeben")
 	}
+	// Full IDs take precedence over names and prefixes regardless of order.
+	for _, t := range s.Timers {
+		if t.ID == selector {
+			return t, nil
+		}
+	}
 	var match *protocol.TimerView
 	for i := range s.Timers {
 		t := &s.Timers[i]
-		if t.ID == selector {
-			return *t, nil
-		}
 		if strings.EqualFold(t.Name, selector) || (selector != "" && strings.HasPrefix(strings.ToLower(t.ID), strings.ToLower(selector))) {
 			if match != nil {
-				return protocol.TimerView{}, errors.New("mehrdeutiger Timername; bitte ID angeben")
+				return protocol.TimerView{}, errors.New("Mehrdeutige Timerauswahl; bitte vollständige ID angeben")
 			}
 			match = t
 		}
@@ -124,6 +137,19 @@ func RunWithClientOptions(args []string, opt Options) error {
 	}
 	if opt.Detach && opt.KeepRunning {
 		return errors.New("--detach lässt Timer bereits weiterlaufen; --keep-running ist hier unnötig")
+	}
+	if opt.Local && len(args) > 0 {
+		// Reject all remote commands before any call to state or request.
+		switch args[0] {
+		case "help", "-h", "--help":
+			usage()
+			return nil
+		case "run": // duration is checked by the existing run branch
+		default:
+			if _, err := parseDuration(args[0]); err != nil {
+				return errors.New("--local unterstützt nur das Dashboard und direkte Dauerstarts")
+			}
+		}
 	}
 	if opt.Local && !isTerminal() {
 		return errors.New("--local benötigt ein interaktives Terminal; ein lokaler Timer würde beim Beenden sofort verschwinden")
@@ -227,7 +253,7 @@ func RunWithClientOptions(args []string, opt Options) error {
 		if err != nil {
 			return err
 		}
-		if opt.Local || chosen.BrowserOnly {
+		if chosen.BrowserOnly {
 			if opt.KeepRunning {
 				return errors.New("lokaler Favorit kann nicht mit --keep-running gestartet werden: er endet mit dem Client")
 			}
@@ -411,7 +437,6 @@ CLI (TIMER_URL=http://HOST:8080 oder nexttimer --url http://HOST:8080):
   nexttimer --detach start Kaffee            Favorit auf Server starten, ohne TUI
   nexttimer --keep-running 10m Kaffee        Fokusmodus; bei Verlassen weiterlaufen lassen
   nexttimer --local 10m Kaffee               Lokalen Timer ohne Server starten (TUI)
-  nexttimer --local start Kaffee             Favorit lokal im Client starten
   nexttimer --local --detach ...             Nicht möglich: Client müsste weiterlaufen
   nexttimer 10m [Name]                 Fokusmodus; bei Verlassen Timer stoppen (Standard)
   nexttimer                            Interaktives Terminal (Bubble Tea)

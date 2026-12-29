@@ -117,6 +117,12 @@ nexttimer --local 5m "Break"      # Client-only timer
 
 Direct CLI full-screen timers stop on exit unless `--keep-running` is set; `--detach` doesn't open the TUI. Press `r` in the TUI to repeat the last completed timer (server-wide or current local session).
 
+### Timer IDs and local mode
+
+Server timer IDs are opaque random strings (16 lowercase Base32 characters). A short unique ID prefix can be used in the CLI; scripts should use the full ID returned by the API. IDs are no longer sequential. Favorite IDs and persisted files are unchanged.
+
+`--local` opens a local dashboard or starts an explicit duration only. Commands accessing server favorites or server timers are rejected without a network request. In a connected dashboard, browser-only favorites can still be started locally. Exiting a directly started server timer session attempts to stop only its own timer, provided the server state is reachable. If unreachable, the CLI reports that the timer may still be running. `resume` without a selector resumes the only paused timer; if there are several, specify an ID.
+
 ## Configuration and build
 
 See [`.env.example`](.env.example) for all Docker settings. Main options:

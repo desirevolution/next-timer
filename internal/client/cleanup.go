@@ -11,32 +11,20 @@ import (
 // never touched. An already finished/stopped timer requires no cleanup.
 func stopOwnedServerTimer(id string) error {
 	s, err := state()
-	if err == nil {
-		for _, t := range s.Timers {
-			if t.ID == id {
-				if t.Status == "running" || t.Status == "paused" {
-					break
-				}
-				return nil
-			}
+	if err != nil {
+		return fmt.Errorf("Timer %s beim Verlassen nicht überprüfbar; läuft möglicherweise weiter: %w", id, err)
+	}
+	for _, t := range s.Timers {
+		if t.ID != id {
+			continue
 		}
-		// No matching ID means it has already been removed or expired.
-		found := false
-		for _, t := range s.Timers {
-			if t.ID == id {
-				found = true
-				break
-			}
-		}
-		if !found {
+		if t.Status != "running" && t.Status != "paused" {
 			return nil
 		}
-	}
-	// If the status request failed, still attempt to stop the owned timer.
-	// This is best effort: no client can guarantee cleanup during a network
-	// failure or a forced process kill.
-	if stopErr := request("POST", "/api/timers/"+url.PathEscape(id)+"/stop", nil, nil); stopErr != nil {
-		return fmt.Errorf("Timer %s beim Verlassen nicht gestoppt: %w", id, stopErr)
+		if err := request("POST", "/api/timers/"+url.PathEscape(id)+"/stop", nil, nil); err != nil {
+			return fmt.Errorf("Timer %s beim Verlassen nicht gestoppt: %w", id, err)
+		}
+		return nil
 	}
 	return nil
 }

@@ -104,7 +104,11 @@ func (s *Service) startConfiguredLocked(name string, duration time.Duration, opt
 	if strings.TrimSpace(name) == "" {
 		name = "Timer"
 	}
-	t := &Timer{ID: id("t"), Name: strings.TrimSpace(name), Duration: duration, Deadline: now.Add(duration), Remaining: duration, Status: "running", CreatedAt: now, Sound: options.Sound, Notify: options.Notify, Alarm: options.Alarm}
+	timerID := id("t")
+	for s.timers[timerID] != nil {
+		timerID = id("t")
+	}
+	t := &Timer{ID: timerID, Name: strings.TrimSpace(name), Duration: duration, Deadline: now.Add(duration), Remaining: duration, Status: "running", CreatedAt: now, Sound: options.Sound, Notify: options.Notify, Alarm: options.Alarm}
 	s.timers[t.ID] = t
 	s.addRecentLocked(RecentTimer{Name: t.Name, Duration: duration.String(), Sound: options.Sound, Notify: options.Notify, Alarm: options.Alarm, StartedAtMS: now.UnixMilli()})
 	s.publishLocked("started", t, now)

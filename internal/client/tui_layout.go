@@ -1,5 +1,3 @@
-//go:build !lite
-
 package client
 
 import (
@@ -197,6 +195,18 @@ func renderFocus(m tuiModel, width, height int) string {
 	return lipgloss.Place(width, max(1, height-1), lipgloss.Center, lipgloss.Center, body) + "\n" + footer
 }
 
+// Keep timer rows compact after switching to longer opaque server IDs.
+// The selected timer and all control requests still use its full ID.
+func displayTimerID(s protocol.Snapshot, id string) string {
+	for length := 6; length < len(id); length++ {
+		prefix := id[:length]
+		if timer, err := mainTimer(s, prefix, false); err == nil && timer.ID == id {
+			return prefix
+		}
+	}
+	return id
+}
+
 func renderOverviewCompact(m tuiModel, width, height int) string {
 	usable := max(18, width-2)
 	var sections []string
@@ -311,7 +321,8 @@ func renderOverviewCompact(m tuiModel, width, height int) string {
 		if t.Local {
 			name += " (lokal)"
 		}
-		row := fmt.Sprintf("%s#%s  %s  %s", prefix, t.ID, shortName(name, max(8, width-30)), stateLabel)
+		id := displayTimerID(m.snap, t.ID)
+		row := fmt.Sprintf("%s%s  %s  %s", prefix, id, shortName(name, max(1, usable-len(prefix)-len(id)-lipgloss.Width(stateLabel)-4)), stateLabel)
 		if selected {
 			row = selectedStyle.Render(row)
 		} else {
@@ -478,8 +489,10 @@ func timersPanelLines(m tuiModel, innerW, innerH int) []string {
 		if t.ID == m.snap.FocusID {
 			marker = "◆"
 		}
-		n := shortName(t.Name, max(5, innerW-len(clock)-12))
-		line := fmt.Sprintf(" %s %-4s %-*s %s", marker, "#"+t.ID, max(5, innerW-len(clock)-12), n, clock)
+		id := displayTimerID(m.snap, t.ID)
+		nameWidth := max(1, innerW-lipgloss.Width(clock)-len(id)-5)
+		n := shortName(t.Name, nameWidth)
+		line := fmt.Sprintf(" %s %s %s%s %s", marker, id, n, strings.Repeat(" ", max(0, nameWidth-lipgloss.Width(n))), clock)
 		if m.section == timersSection && t.ID == m.selectedID {
 			line = selectedStyle.Width(innerW).Render("›" + strings.TrimPrefix(line, " "))
 		}

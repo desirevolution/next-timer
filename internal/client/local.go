@@ -118,8 +118,8 @@ func (s *localStore) control(id, action, delta string) error {
 				return fmt.Errorf("Timer ist bereits beendet")
 			}
 			d, err := time.ParseDuration(delta)
-			if err != nil {
-				return err
+			if err != nil || (d > -time.Second && d < time.Second) || d > 168*time.Hour || d < -168*time.Hour {
+				return fmt.Errorf("Zeitänderung muss zwischen 1s und 168h liegen")
 			}
 			rem := time.Duration(e.timer.RemainingMS) * time.Millisecond
 			if e.timer.Status == "running" {
@@ -133,10 +133,11 @@ func (s *localStore) control(id, action, delta string) error {
 				e.timer.RemainingMS = 0
 				return nil
 			}
-			e.timer.DurationMS += d.Milliseconds()
-			if e.timer.DurationMS < newRemaining.Milliseconds() {
-				e.timer.DurationMS = newRemaining.Milliseconds()
+			total := e.timer.DurationMS + d.Milliseconds()
+			if newRemaining > 168*time.Hour || total > (168*time.Hour).Milliseconds() || total < time.Second.Milliseconds() {
+				return fmt.Errorf("Dauer muss zwischen 1s und 168h liegen")
 			}
+			e.timer.DurationMS = total
 			e.timer.RemainingMS = newRemaining.Milliseconds()
 			if e.timer.Status == "running" {
 				e.deadline = time.Unix(0, now.Add(newRemaining).UnixNano())

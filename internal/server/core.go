@@ -7,10 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/desirevolution/next-timer/internal/protocol"
@@ -35,19 +33,22 @@ type Service struct {
 	finishQueues map[chan TimerView]struct{}
 }
 
-var nextID atomic.Uint64
-
+// IDs are opaque and safe in URL paths. A timer uses 80 random bits so
+// a surviving client cannot accidentally target a replacement after restart.
 func id(prefix string) string {
-	if prefix == "t" {
-		return strings.ToLower(fmt.Sprintf("%s", strconv.FormatUint(nextID.Add(1), 36)))
+	var raw [10]byte
+	if prefix == "f" {
+		return "f-" + randomID(raw[:5])
 	}
-	var bytes [5]byte
-	if _, err := rand.Read(bytes[:]); err != nil {
-		panic(err)
-	}
-	return "f-" + strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(bytes[:]))
+	return randomID(raw[:])
 }
 
+func randomID(raw []byte) string {
+	if _, err := rand.Read(raw); err != nil {
+		panic(err)
+	}
+	return strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(raw))
+}
 func NewService(path string, ttl time.Duration) (*Service, error) {
 	s := &Service{timers: make(map[string]*Timer), templatePath: path, finishedTTL: ttl, subscribers: make(map[chan Event]struct{}), templates: []Template{}}
 	data, err := os.ReadFile(path)
