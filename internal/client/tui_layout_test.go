@@ -44,9 +44,10 @@ func TestFocusShowsDoneThenFollowsNext(t *testing.T) {
 		t.Fatal("missing done message")
 	}
 	m.snap.FocusID = "5"
-	m.doneSince = time.Now().Add(-3 * time.Second)
+	m.snap.Timers[0].Status = "finished"
+	m.doneSince = m.now.Add(-4 * time.Second)
 	m = m.advanceAfterDone()
-	if m.watchID != "5" || m.mode != watchMode {
+	if m.watchID != "" || m.dashboardTimer() == nil || m.dashboardTimer().ID != "5" || m.mode != watchMode {
 		t.Fatalf("unexpected next watch: %+v", m)
 	}
 }

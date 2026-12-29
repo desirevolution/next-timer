@@ -8,7 +8,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/desirevolution/next-timer/internal/protocol"
@@ -24,6 +23,7 @@ const (
 	newMode
 	confirmStopMode
 	helpMode
+	adjustMode
 )
 
 type tuiSection uint8
@@ -40,39 +40,47 @@ type actionMsg struct {
 	info           string
 	started        *protocol.TimerView
 	stopped        bool
+	targetID       string
 }
 
 type tuiModel struct {
-	snap            protocol.Snapshot
-	remote          protocol.Snapshot
-	locals          *localStore
-	localOnly       bool
-	cliLaunch       bool // timer was created by a direct CLI command; exit instead of showing overview
-	now             time.Time
-	skew            time.Duration
-	width, height   int
-	connection      connectionMode
-	updates         <-chan snapshotMsg
-	resolveWatch    bool
-	watchSelector   string
-	watchStartedMS  int64
-	mode            tuiMode
-	previousMode    tuiMode
-	section         tuiSection
-	selectedID      string // empty = follow the server's primary timer
-	favoriteIndex   int
-	watchID         string // pinned to a specific timer; not the global primary ID
-	pendingWatch    bool
-	doneName        string
-	doneSince       time.Time
-	confirmID       string
-	confirmName     string
-	input           string
-	message         string
-	messageUntil    time.Time
-	exitErr         error
-	helpOffset      int
-	lightBackground bool
+	stoppingID           string
+	snap                 protocol.Snapshot
+	remote               protocol.Snapshot
+	locals               *localStore
+	localOnly            bool
+	cliLaunch            bool // timer was created by a direct CLI command; exit instead of showing overview
+	now                  time.Time
+	skew                 time.Duration
+	width, height        int
+	connection           connectionMode
+	updates              <-chan snapshotMsg
+	resolveWatch         bool
+	watchSelector        string
+	watchStartedMS       int64
+	mode                 tuiMode
+	previousMode         tuiMode
+	section              tuiSection
+	selectedID           string // empty = follow the server's primary timer
+	favoriteIndex        int
+	watchID              string // pinned to a specific timer; not the global primary ID
+	pendingWatch         bool
+	doneName             string
+	doneID               string
+	adjustID, adjustName string
+	history              []string
+	historyIndex         int
+	draft                string
+	localHistory         []protocol.RecentTimer
+	doneSince            time.Time
+	confirmID            string
+	confirmName          string
+	input                string
+	message              string
+	messageUntil         time.Time
+	exitErr              error
+	helpOffset           int
+	lightBackground      bool
 }
 
 func pulse() tea.Cmd {
@@ -115,14 +123,8 @@ func findTimer(s protocol.Snapshot, id string) *protocol.TimerView {
 	return nil
 }
 func (m tuiModel) target() *protocol.TimerView {
-	if m.mode == watchMode && m.watchID != "" {
-		t := findTimer(m.snap, m.watchID)
-		if t != nil && (t.Status == "running" || t.Status == "paused") {
-			return t
-		}
-		// A finished/missing watched timer must never cause shortcuts to control
-		// a different timer while its end state is being processed.
-		return nil
+	if m.cliLaunch || m.pendingWatch || !m.doneSince.IsZero() {
+		return m.dashboardTimer()
 	}
 	if m.selectedID != "" && m.mode != watchMode {
 		t := findTimer(m.snap, m.selectedID)
@@ -161,6 +163,12 @@ func (m tuiModel) control(id, action, delta string) (tuiModel, tea.Cmd) {
 		m.setMessage(tr("Server offline – Aktion nicht gesendet", "Server offline – action not sent"))
 		return m, nil
 	}
+	if action == "stop" {
+		if m.stoppingID != "" {
+			return m, nil
+		}
+		m.stoppingID = id
+	}
 	return m, controlCmd(id, action, delta, m.locals)
 }
 func (m tuiModel) favorite(t protocol.Template, overview bool) (tuiModel, tea.Cmd) {
@@ -187,14 +195,14 @@ func (m tuiModel) create(input string, overview bool) (tuiModel, tea.Cmd) {
 func controlCmd(id, action, delta string, locals *localStore) tea.Cmd {
 	return func() tea.Msg {
 		if isLocalID(id) && locals != nil {
-			return actionMsg{err: locals.control(id, action, delta), info: action, stopped: action == "stop"}
+			return actionMsg{err: locals.control(id, action, delta), info: action, stopped: action == "stop", targetID: id}
 		}
 		var payload any
 		if action == "adjust" {
 			payload = map[string]string{"delta": delta}
 		}
 		err := request("POST", "/api/timers/"+url.PathEscape(id)+"/"+action, payload, nil)
-		return actionMsg{err: err, info: action, stopped: action == "stop"}
+		return actionMsg{err: err, info: action, stopped: action == "stop", targetID: id}
 	}
 }
 func startFavoriteCmd(tmpl protocol.Template, locals *localStore, forceLocal, stayInOverview bool) tea.Cmd {
@@ -276,6 +284,7 @@ func (m tuiModel) newWatch(id string) tuiModel {
 	m.mode = watchMode
 	m.watchID = id
 	m.doneName = ""
+	m.doneID = ""
 	m.doneSince = time.Time{}
 	m.pendingWatch = findTimer(m.snap, id) == nil
 	m.watchStartedMS = 0
@@ -294,17 +303,23 @@ func (m tuiModel) refreshLocal() tuiModel {
 }
 func (m tuiModel) handleSnapshot(s protocol.Snapshot) tuiModel {
 	oldFavorite := m.selectedFavorite()
+	old := m.snap
+	main := m.dashboardTimer()
 	m.remote = s
 	m.snap = s
 	m = m.refreshLocal()
 	if m.resolveWatch {
 		m.resolveWatch = false
-		t, err := mainTimer(s, m.watchSelector, false)
-		if err != nil {
-			m.exitErr = err
-			return m
+		if m.watchSelector == "" {
+			m.mode = watchMode
+		} else {
+			t, err := mainTimer(s, m.watchSelector, false)
+			if err != nil {
+				m.exitErr = err
+				return m
+			}
+			m = m.newWatch(t.ID)
 		}
-		m = m.newWatch(t.ID)
 	}
 	if m.selectedID != "" {
 		if t := findTimer(m.snap, m.selectedID); t == nil || (t.Status != "running" && t.Status != "paused") {
@@ -320,13 +335,13 @@ func (m tuiModel) handleSnapshot(s protocol.Snapshot) tuiModel {
 			}
 		}
 	}
-	return m.checkWatched(true)
+	return m.observeFinishes(old, main).checkWatched(true)
 }
 
 // A missing timer is not an elapsed timer. Only an explicit finished state
 // drives the completion display; a fresh snapshot can establish removal.
 func (m tuiModel) checkWatched(freshRemote bool) tuiModel {
-	if m.mode != watchMode || m.watchID == "" || !m.doneSince.IsZero() {
+	if m.watchID == "" || m.watchID == m.stoppingID || !m.doneSince.IsZero() {
 		return m
 	}
 	t := findTimer(m.snap, m.watchID)
@@ -334,7 +349,8 @@ func (m tuiModel) checkWatched(freshRemote bool) tuiModel {
 		m.pendingWatch = false
 		if t.Status == "finished" && !m.cliLaunch {
 			m.doneName = t.Name
-			m.doneSince = time.Now()
+			m.doneID = t.ID
+			m.doneSince = m.now
 		}
 		return m
 	}
@@ -356,8 +372,10 @@ func (m tuiModel) checkWatched(freshRemote bool) tuiModel {
 		m.exitErr = errors.New(m.message)
 		return m
 	}
-	m.mode = overviewMode
 	m.watchID = ""
+	if m.mode == watchMode {
+		m.mode = overviewMode
+	}
 	return m
 }
 
@@ -366,27 +384,68 @@ func (m tuiModel) checkWatched(freshRemote bool) tuiModel {
 // calculated zero: the server may not yet have emitted its finish webhook,
 // and the owned-timer cleanup would otherwise cancel the timer prematurely.
 func (m tuiModel) attachedTimerFinished() bool {
-	if !m.cliLaunch || m.mode != watchMode || m.watchID == "" || m.pendingWatch {
+	if !m.cliLaunch || m.watchID == "" || m.pendingWatch || m.watchID == m.stoppingID {
 		return false
 	}
 	t := findTimer(m.snap, m.watchID)
 	return (t == nil && m.exitErr != nil) || (t != nil && (t.Status == "finished" || t.Status == "stopped"))
 }
 
+func (m tuiModel) observeFinishes(old protocol.Snapshot, main *protocol.TimerView) tuiModel {
+	var others []string
+	for _, t := range m.snap.Timers {
+		if t.Status != "finished" {
+			continue
+		}
+		prev := findTimer(old, t.ID)
+		if prev == nil || prev.Status == "finished" {
+			continue
+		}
+		if !m.cliLaunch && main != nil && t.ID == main.ID && m.doneSince.IsZero() {
+			m.doneID, m.doneName, m.doneSince = t.ID, t.Name, m.now
+		} else if !m.cliLaunch {
+			others = append(others, t.Name)
+		}
+	}
+	if len(others) > 0 {
+		m.setMessage(tr("Fertig: ", "Finished: ") + strings.Join(others, ", "))
+	}
+	return m
+}
+
 func (m tuiModel) advanceAfterDone() tuiModel {
-	if m.mode != watchMode || m.doneSince.IsZero() || time.Since(m.doneSince) < 2500*time.Millisecond {
+	if m.cliLaunch || m.doneSince.IsZero() || m.now.Sub(m.doneSince) < 3*time.Second {
 		return m
 	}
-	if m.cliLaunch {
-		return m // CLI sessions quit immediately on the finished snapshot.
+	if m.watchID == m.doneID || m.doneID == "" {
+		m.watchID = ""
 	}
-	if m.snap.FocusID != "" && m.snap.FocusID != m.watchID {
-		return m.newWatch(m.snap.FocusID)
+	m.doneSince, m.doneName, m.doneID = time.Time{}, "", ""
+	if m.mode == watchMode && m.dashboardTimer() == nil {
+		m.mode = overviewMode
 	}
-	m.mode = overviewMode
-	m.watchID = ""
-	m.doneSince = time.Time{}
-	m.doneName = ""
+	return m
+}
+
+func (m tuiModel) cycleFocus(delta int) tuiModel {
+	list := m.orderedTimers()
+	if len(list) == 0 {
+		return m
+	}
+	i := 0
+	if t := m.dashboardTimer(); t != nil {
+		for j, v := range list {
+			if v.ID == t.ID {
+				i = j
+				break
+			}
+		}
+	} else if delta > 0 {
+		i = -1
+	}
+	mode := m.mode
+	m = m.newWatch(list[(i+delta+len(list))%len(list)].ID)
+	m.mode = mode
 	return m
 }
 
@@ -413,6 +472,14 @@ func (m tuiModel) moveSelection(delta int) tuiModel {
 	}
 	if index < 0 {
 		index = 0
+		if t := m.dashboardTimer(); t != nil {
+			for i, v := range active {
+				if v.ID == t.ID {
+					index = i
+					break
+				}
+			}
+		}
 	}
 	m.selectedID = active[(index+delta+len(active))%len(active)].ID
 	return m
@@ -450,36 +517,48 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if !m.messageUntil.IsZero() && !m.now.Before(m.messageUntil) {
 			m.setMessage("")
 		}
-		m = m.refreshLocal().checkWatched(false)
+		old, main := m.snap, m.dashboardTimer()
+		m = m.refreshLocal().observeFinishes(old, main).checkWatched(false)
 		if m.attachedTimerFinished() {
 			return m, tea.Quit
 		}
 		m = m.advanceAfterDone()
 		return m, pulse()
 	case actionMsg:
+		if x.stopped && x.targetID == m.stoppingID {
+			m.stoppingID = ""
+		}
 		if x.err != nil {
 			m.setMessage(ErrorText(x.err))
 		} else {
 			m.setMessage("")
-			m = m.refreshLocal()
+			old, main := m.snap, m.dashboardTimer()
+			m = m.refreshLocal().observeFinishes(old, main)
 			if x.started != nil {
+				m.rememberStart(*x.started)
+				mode := m.mode
+				m = m.newWatch(x.started.ID)
+				m.watchStartedMS = x.started.CreatedAtMS
 				if x.stayInOverview {
 					m.mode = overviewMode
-					m.watchID = ""
-					m.pendingWatch = false
-				} else {
-					m = m.newWatch(x.started.ID)
-					m.watchStartedMS = x.started.CreatedAtMS
+				}
+				if mode != overviewMode && mode != watchMode {
+					m.previousMode, m.mode = m.mode, mode
 				}
 			}
-			if x.stopped && m.cliLaunch {
+			if x.stopped && m.cliLaunch && x.targetID == m.watchID {
 				return m, tea.Quit
 			}
 			if x.stopped {
-				m.mode = overviewMode
-				m.watchID = ""
-				m.selectedID = ""
-				m.doneSince = time.Time{}
+				if m.watchID == x.targetID {
+					m.watchID = ""
+					m.pendingWatch = false
+				}
+				if m.selectedID == x.targetID {
+					m.selectedID = ""
+				}
+				m.snap.Timers = withoutTimer(m.snap.Timers, x.targetID)
+				m.remote.Timers = withoutTimer(m.remote.Timers, x.targetID)
 			}
 		}
 		return m, nil
@@ -505,29 +584,15 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				id := m.confirmID
 				m.mode = m.previousMode
 				m.confirmID, m.confirmName = "", ""
-				if id != "" {
+				if t := findTimer(m.snap, id); t != nil && (t.Status == "running" || t.Status == "paused") {
 					return m.control(id, "stop", "")
 				}
+				m.setMessage(tr("Timer nicht mehr aktiv", "Timer no longer active"))
 			}
 			return m, nil
-		case newMode:
-			switch key {
-			case "esc":
-				m.mode = overviewMode
-				m.input = ""
-			case "enter", "alt+enter":
-				entry := m.input
-				m.mode, m.input = overviewMode, ""
-				return m.create(entry, key == "alt+enter")
-			case "backspace":
-				if len(m.input) > 0 {
-					_, n := utf8.DecodeLastRuneInString(m.input)
-					m.input = m.input[:len(m.input)-n]
-				}
-			default:
-				m.input += x.Key().Text
-			}
-			return m, nil
+		case newMode, adjustMode:
+			return m.editInput(key, x.Key().Text)
+
 		case helpMode:
 			switch key {
 			case "esc", "?", "q":
@@ -562,17 +627,42 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			if m.mode == watchMode {
 				m.mode = overviewMode
-				m.watchID = ""
-				m.doneSince = time.Time{}
 			} else {
 				m.selectedID = ""
 			}
 			return m, nil
 		}
-		// In fullscreen, Esc/q/Ctrl+C already exit the client. For an
-		// attached timer the normal exit policy stops it by default.
-		// The stop-confirmation shortcut remains available in the dashboard.
-		if key == "x" && m.mode != watchMode {
+		if key == "f" {
+			if m.mode == watchMode {
+				m.mode = overviewMode
+			} else {
+				m.mode = watchMode
+			}
+			m.selectedID = ""
+			return m, nil
+		}
+		if !m.cliLaunch {
+			switch key {
+			case "a":
+				m.watchID, m.selectedID, m.doneID, m.doneName = "", "", "", ""
+				m.pendingWatch = false
+				m.doneSince = time.Time{}
+				return m, nil
+			case "left":
+				return m.cycleFocus(-1), nil
+			case "right":
+				return m.cycleFocus(1), nil
+			}
+		}
+		if key == "e" {
+			if t := m.target(); t != nil {
+				m.previousMode = m.mode
+				m.mode = adjustMode
+				m.adjustID, m.adjustName, m.input = t.ID, t.Name, ""
+			}
+			return m, nil
+		}
+		if key == "s" {
 			if t := m.target(); t != nil && (t.Status == "running" || t.Status == "paused") {
 				if !t.Local && !m.serverOnline() {
 					m.setMessage(tr("Server offline – Aktion nicht gesendet", "Server offline – action not sent"))
@@ -603,8 +693,10 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if key == "n" && !m.cliLaunch {
+			m.previousMode = m.mode
 			m.mode = newMode
-			m.input = ""
+			m.input, m.draft = "", ""
+			m.history, m.historyIndex = m.startHistory(), -1
 			return m, nil
 		}
 		if key == "r" && !m.cliLaunch {
@@ -616,7 +708,7 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, repeatCmd(m.locals, m.localOnly)
 		}
-		if m.mode == watchMode {
+		if m.cliLaunch {
 			return m, nil
 		}
 		shortcut := key
@@ -637,6 +729,9 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m.favorite(*favorite, stay)
 		}
+		if m.mode == watchMode && m.dashboardTimer() != nil {
+			return m, nil
+		}
 		switch key {
 		case "tab":
 			if m.section == timersSection {
@@ -649,10 +744,7 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m = m.moveSelection(-1)
 		case "down", "j":
 			m = m.moveSelection(1)
-		case "w":
-			if t := m.target(); t != nil {
-				m = m.newWatch(t.ID)
-			}
+
 		case "enter", "alt+enter":
 			if m.section == favoritesSection {
 				if favorite := m.selectedFavorite(); favorite != nil {
@@ -660,6 +752,9 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 			} else if t := m.target(); t != nil {
 				m = m.newWatch(t.ID)
+				if key == "alt+enter" {
+					m.mode = overviewMode
+				}
 			}
 		}
 	}

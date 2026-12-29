@@ -73,6 +73,16 @@ func (m tuiModel) orderedTimers() []protocol.TimerView {
 // timers for automatic selection. The earliest created paused timer is shown
 // only when no running timer exists.
 func (m tuiModel) dashboardTimer() *protocol.TimerView {
+	if !m.doneSince.IsZero() {
+		return nil
+	}
+	if m.watchID != "" {
+		t := findTimer(m.snap, m.watchID)
+		if t != nil && (t.Status == "running" || t.Status == "paused") {
+			return t
+		}
+		return nil
+	}
 	list := m.orderedTimers()
 	if len(list) == 0 {
 		return nil
@@ -83,7 +93,7 @@ func (m tuiModel) otherTimers() []protocol.TimerView {
 	list := m.orderedTimers()
 	main := m.dashboardTimer()
 	if main == nil {
-		return nil
+		return list
 	}
 	for i, t := range list {
 		if t.ID == main.ID {

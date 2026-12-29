@@ -58,7 +58,7 @@ func TestTUIStopNeedsConfirmation(t *testing.T) {
 	m := sampleTUI()
 	m.section = timersSection
 	m.selectedID = "2"
-	m, cmd := updated(m, "x")
+	m, cmd := updated(m, "s")
 	if cmd != nil || m.mode != confirmStopMode || m.confirmID != "2" {
 		t.Fatalf("bad confirm: %+v", m)
 	}
@@ -66,7 +66,7 @@ func TestTUIStopNeedsConfirmation(t *testing.T) {
 	if cmd != nil || m.mode != overviewMode || m.confirmID != "" {
 		t.Fatal("esc must abort stopping")
 	}
-	m, _ = updated(m, "x")
+	m, _ = updated(m, "s")
 	m, cmd = updated(m, "enter")
 	if cmd == nil || m.mode != overviewMode {
 		t.Fatal("enter should dispatch stop")
@@ -84,9 +84,9 @@ func TestTUIDoneFollowsNextPrimary(t *testing.T) {
 	if m.target() != nil {
 		t.Fatal("finished watch must not control another timer")
 	}
-	m.doneSince = time.Now().Add(-3 * time.Second)
+	m.doneSince = m.now.Add(-4 * time.Second)
 	m = m.advanceAfterDone()
-	if m.mode != watchMode || m.watchID != "5" || !m.doneSince.IsZero() {
+	if m.mode != watchMode || m.watchID != "" || m.dashboardTimer() == nil || m.dashboardTimer().ID != "5" || !m.doneSince.IsZero() {
 		t.Fatalf("did not follow next primary: %+v", m)
 	}
 }
@@ -96,7 +96,7 @@ func TestTUIDoneWithNoOtherTimerReturnsOverview(t *testing.T) {
 	s.FocusID = ""
 	s.Timers = nil
 	m = m.handleSnapshot(s)
-	m.doneSince = time.Now().Add(-3 * time.Second)
+	m.doneSince = m.now.Add(-4 * time.Second)
 	m = m.advanceAfterDone()
 	if m.mode != overviewMode {
 		t.Fatalf("mode %v", m.mode)

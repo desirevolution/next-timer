@@ -80,8 +80,11 @@ var (
 	hintEnter    = keyHint{"Enter", "Öffnen/Start", "Open/start"}
 	hintPause    = keyHint{"p", "Pause/Weiter", "Pause/resume"}
 	hintRepeat   = keyHint{"r", "Wiederholen", "Repeat"}
-	hintStop     = keyHint{"x", "Stopp", "Stop"}
-	hintWatch    = keyHint{"w", "Vollbild", "Full screen"}
+	hintStop     = keyHint{"s", "Stopp", "Stop"}
+	hintWatch    = keyHint{"f", "Vollbild", "Full screen"}
+	hintEdit     = keyHint{"e", "Zeit ändern", "Adjust time"}
+	hintAuto     = keyHint{"a", "Auto", "Auto"}
+	hintCycle    = keyHint{"←→", "Fokus", "Focus"}
 	hintAdjust   = keyHint{"+/−", "1 Min.", "1 min"}
 	hintBack     = keyHint{"Esc", "Zurück", "Back"}
 	hintShortcut = keyHint{"1–9/0", "Start", "Start"}
@@ -99,14 +102,17 @@ func hintsLine(width int, hints ...keyHint) string {
 	return strings.Join(parts, " · ")
 }
 func footerLine(m tuiModel, p tuiPalette, w int) string {
-	keys := []keyHint{hintHelp, hintQuit, hintTab, hintSelect, hintEnter, hintNew, hintPause, hintStop, hintRepeat, hintWatch, hintAdjust, hintShortcut}
+	if m.cliLaunch {
+		return p.muted.Render(hintsLine(w, hintQuit, hintHelp, hintWatch, hintPause, hintStop, hintEdit, hintAdjust))
+	}
+	keys := []keyHint{hintHelp, hintQuit, hintTab, hintSelect, hintEnter, hintNew, hintWatch, hintPause, hintStop, hintEdit, hintAuto, hintCycle, hintRepeat, hintAdjust, hintShortcut}
 	if m.section == favoritesSection {
-		keys = []keyHint{hintHelp, hintQuit, hintTab, hintSelect, keyHint{"Enter", "Start", "Start"}, hintNew, hintShortcut, hintPause, hintRepeat, hintStop, hintWatch, hintAdjust}
+		keys = []keyHint{hintHelp, hintQuit, hintTab, hintSelect, keyHint{"Enter", "Start", "Start"}, hintNew, hintShortcut, hintWatch, hintPause, hintStop, hintEdit, hintAuto, hintCycle, hintRepeat, hintAdjust}
 	}
 	if m.mode == watchMode {
-		keys = []keyHint{hintBack, hintQuit, hintHelp, hintPause, hintAdjust}
+		keys = []keyHint{hintBack, hintQuit, hintHelp, hintWatch, hintPause, hintStop, hintEdit, hintAdjust}
 		if !m.cliLaunch {
-			keys = append(keys, hintNew, hintRepeat)
+			keys = append(keys, hintAuto, hintCycle, hintNew, hintRepeat)
 		}
 	}
 	return p.muted.Render(hintsLine(w, keys...))
@@ -136,15 +142,43 @@ func renderTUI(m tuiModel) string {
 		if ansi.StringWidth(input) > avail {
 			input = ansi.TruncateLeft(input, ansi.StringWidth(input)-avail+1, "…")
 		}
-		lines := []string{p.muted.Render(tr("Dauer und optional Name", "Duration and optional name")), p.running.Render("› ") + input + "▌", p.muted.Render(tr("10m Kaffee · !5m lokal · #1 Favorit", "10m Coffee · !5m local · #1 favorite")), connectionStyle(m, p).Render(m.connectionLabel())}
-		if h < 7 && len(lines) > 1 {
-			lines[0], lines[1] = lines[1], lines[0]
+		lines := []string{p.running.Render("› ") + input + "▌"}
+		q, local, err := m.startPreview()
+		if err != nil {
+			lines = append(lines, p.red.Render(ErrorText(err)))
+		} else {
+			origin := tr("Server", "Server")
+			if local {
+				origin = tr("lokal", "local")
+			}
+			lines = append(lines, p.title.Render(shortName(q.Name, inner)), p.running.Render(formatClock(q.Duration)+" · "+origin))
 		}
+		if m.message != "" {
+			lines = append(lines, p.red.Render(shortName(m.message, inner)))
+		}
+		lines = append(lines, p.muted.Render(tr("10m Kaffee · !5m · #1 · ↑↓ Verlauf", "10m Coffee · !5m · #1 · ↑↓ History")), connectionStyle(m, p).Render(m.connectionLabel()))
+
 		footer := tr("Enter Start · Alt+Enter Übersicht · Esc Abbruch", "Enter Start · Alt+Enter Overview · Esc Cancel")
 		if dialogInner(w) < ansi.StringWidth(footer) {
 			footer = "Enter Start · Alt+Enter · Esc"
 		}
 		return renderDialog(p, w, h, tr("NEUER TIMER", "NEW TIMER"), lines, footer)
+	case adjustMode:
+		old, next, _, err := m.adjustmentPreview()
+		lines := []string{p.title.Render(shortName(m.adjustName, max(1, w-6))), p.running.Render("› " + cleanWatchName(m.input) + "▌")}
+		if err != nil {
+			lines = append(lines, p.red.Render(ErrorText(err)))
+		} else {
+			lines = append(lines, p.running.Render(formatClock(old)+" → "+formatClock(next)))
+			if next == 0 {
+				lines = append(lines, p.red.Render(tr("Timer wird beendet", "Timer will finish")))
+			}
+		}
+		if m.message != "" {
+			lines = append(lines, p.red.Render(shortName(m.message, dialogInner(w))))
+		}
+		lines = append(lines, p.muted.Render(tr("+30s oder -2m", " +30s or -2m")))
+		return renderDialog(p, w, h, tr("ZEIT ÄNDERN", "ADJUST TIME"), lines, tr("Enter Anwenden · Esc Abbruch", "Enter Apply · Esc Cancel"))
 	case confirmStopMode:
 		return renderDialog(p, w, h, tr("TIMER STOPPEN?", "STOP TIMER?"), []string{p.red.Render(shortName(m.confirmName, max(1, w-6))), p.muted.Render(fmt.Sprintf(tr("Timer #%s wirklich beenden?", "Really stop timer #%s?"), cleanWatchName(m.confirmID)))}, tr("Enter Ja · Esc Nein", "Enter Yes · Esc No"))
 	case watchMode:
@@ -198,9 +232,9 @@ func helpLines(w int) []string {
 		"Alt+Enter  " + tr("Start in Übersicht", "Start in overview"),
 		"Alt+1–9/0  " + tr("Favorit in Übersicht", "Favorite in overview"),
 		hintShortcut.label() + " — " + tr("nur zugewiesene Favoriten", "assigned favorites only"),
-		hintTab.label(), hintSelect.label(), hintEnter.label(), hintWatch.label(),
-		"Space / " + hintPause.label(), hintAdjust.label(),
-		hintStop.label() + " — " + tr("nur in Übersicht", "overview only"),
+		hintTab.label(), hintSelect.label(), hintEnter.label(), hintWatch.label(), hintAuto.label(), hintCycle.label(),
+		"Space / " + hintPause.label(), hintAdjust.label(), hintEdit.label(),
+		hintStop.label(),
 		hintRepeat.label(), hintBack.label(),
 		"⌁  " + tr("Lokaler Timer / Favorit", "Local timer / favorite"),
 		"q / Ctrl+C  " + tr("Client beenden (lokale Timer enden)", "Quit client (local timers end)"),
@@ -293,7 +327,11 @@ func countdownLines(m tuiModel, p tuiPalette, t protocol.TimerView, w, h int, fo
 	if t.Local {
 		local = tr(" · lokal", " · local")
 	}
-	status := timerStatus(m, t) + local
+	focusLabel := "Auto"
+	if m.watchID != "" {
+		focusLabel = tr("Fixiert", "Pinned")
+	}
+	status := timerStatus(m, t) + local + " · " + focusLabel
 	if h == 1 {
 		return []string{style.Render(clipLine(clock+" "+status+" "+name, w))}
 	}
@@ -312,9 +350,9 @@ func countdownLines(m tuiModel, p tuiPalette, t protocol.TimerView, w, h int, fo
 	if m.awaitingConfirmation(t) {
 		headingText = timerStatus(m, t)
 	}
-	heading := style.Render(clipLine(headingText+local, w))
+	heading := style.Render(clipLine(headingText+local+" · "+focusLabel, w))
 	if !focus {
-		heading = style.Render(clipLine(status+" · Auto", w))
+		heading = style.Render(clipLine(status, w))
 	}
 	// Name, status, progress and optional elapsed/total details are reserved.
 	details := h >= 6
@@ -386,10 +424,12 @@ func renderFocus(m tuiModel, p tuiPalette, w, h int) string {
 	var body []string
 	if !m.doneSince.IsZero() && !m.cliLaunch {
 		body = []string{p.title.Render(shortName(m.doneName, w)), p.red.Render(tr("F E R T I G", "D O N E")), p.muted.Render(tr("Nächster Timer wird übernommen …", "Switching to next timer …"))}
-	} else if t := findTimer(m.snap, m.watchID); t != nil {
+	} else if t := m.dashboardTimer(); t != nil {
 		body = countdownLines(m, p, *t, w, budget, true)
-	} else {
+	} else if m.pendingWatch {
 		body = []string{p.muted.Render(tr("Timer wird geladen …", "Loading timer …"))}
+	} else {
+		body = idleLines(m, p, w, budget)
 	}
 	if len(body) > budget {
 		body = body[:budget]
@@ -627,6 +667,16 @@ func renderOverview(m tuiModel, p tuiPalette, w, h int) string {
 	body := []string{}
 	main := m.dashboardTimer()
 	renderMain := func(w, h int) []string {
+		if !m.doneSince.IsZero() {
+			lines := []string{p.title.Render(shortName(m.doneName, w)), p.red.Render(tr("F E R T I G", "D O N E"))}
+			return lines[:min(h, len(lines))]
+		}
+		if m.pendingWatch {
+			if h <= 0 {
+				return nil
+			}
+			return []string{p.muted.Render(tr("Timer wird geladen …", "Loading timer …"))}
+		}
 		if main == nil {
 			return idleLines(m, p, w, h)
 		}

@@ -53,7 +53,7 @@ func TestR65FrameMatrix(t *testing.T) {
 	for _, lang := range []string{"de", "en"} {
 		_ = SetLanguage(lang)
 		for _, size := range [][2]int{{160, 45}, {120, 32}, {80, 24}, {72, 19}, {60, 16}, {40, 12}, {20, 8}, {8, 5}, {1, 1}} {
-			for _, mode := range []tuiMode{overviewMode, watchMode, newMode, confirmStopMode, helpMode} {
+			for _, mode := range []tuiMode{overviewMode, watchMode, newMode, adjustMode, confirmStopMode, helpMode} {
 				for _, light := range []bool{false, true} {
 					m := richTUI()
 					m.width = size[0]
@@ -62,6 +62,7 @@ func TestR65FrameMatrix(t *testing.T) {
 					m.watchID = "2"
 					m.lightBackground = light
 					m.input = "!1m " + strings.Repeat("日本語☕", 40)
+					m.adjustID, m.adjustName = "2", m.input
 					m.confirmName = m.input
 					m.confirmID = "a123456789012345"
 					m.message = "Fehler: " + strings.Repeat("日本語", 30)
