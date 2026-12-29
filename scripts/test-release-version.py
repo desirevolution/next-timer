@@ -18,7 +18,8 @@ with TemporaryDirectory() as temp:
     assert '>v9.8.7</span>' in (output/'index.html').read_text()
     sw=(output/'sw.js').read_text()
     assert "const VERSION = 'static-v9.8.7'" in sw
-    assert 'recent-timers.js?v=v9.8.7' in sw
+    for asset in (output/'js').glob('*.js'):
+        assert f'js/{asset.name}?v=v9.8.7' in sw, asset
     assert (output/'js/recent-timers.js').exists()
     assert (output/'js/progress-audio.js').exists()
     assert 'progress-audio.js?v=v9.8.7' in sw

@@ -1,0 +1,57 @@
+export function createFavoritesView({$,L,STANDALONE,esc,durationLabel,button}) {
+  let renderedFavKey='';
+  const groupOf = fav => (fav.group||'').trim();
+  // The server defines creation order; the default group is always displayed last.
+  function favoriteGroups(current) {
+    const groups=new Map();
+    for(const name of current.groups||[]) {
+      if(name) groups.set(name.toLowerCase(),{name,items:[]});
+    }
+    const ungrouped={name:'',items:[]};
+    for(const fav of current.templates||[]){
+      const name=groupOf(fav), key=name.toLowerCase();
+      if(!name){ungrouped.items.push(fav);continue;}
+      if(!groups.has(key)) groups.set(key,{name,items:[]});
+      groups.get(key).items.push(fav);
+    }
+    return [...groups.values(),ungrouped].filter(g=>g.items.length);
+  }
+  function favoriteCard(fav,sorting){
+    const badge=fav.shortcut?`<span class="favorite-shortcut" title="${esc(L('Mit #{number} in der Eingabe starten',{number:fav.shortcut}))}">#${esc(fav.shortcut)}</span>`:'';
+    if(!sorting)return `<article class="fav-card" data-id="${esc(fav.id)}"><button class="fav-start" type="button" data-action="start-fav" data-id="${esc(fav.id)}" aria-label="${esc(fav.name)}, ${esc(durationLabel(fav.duration))}${fav.shortcut?', Schnellstart #'+esc(fav.shortcut):''}, starten"><span class="fav-name" data-i18n-ignore>${esc(fav.name)}</span>${badge}<span class="fav-duration">${esc(durationLabel(fav.duration))}</span>${fav.browser_only&&!STANDALONE?'<span class="fav-local">Nur Browser</span>':''}</button></article>`;
+    return `<article class="fav-card" data-id="${esc(fav.id)}"><div class="sort-main"><button type="button" class="drag-handle" aria-label="${esc(L('Favorit {name} zum Sortieren ziehen',{name:fav.name}))}" title="${esc(L('Am Griff ziehen'))}">⠿</button><div class="sort-details"><div class="sort-name"><span data-i18n-ignore>${esc(fav.name)}</span> ${badge}</div><div class="sort-duration">${esc(durationLabel(fav.duration))}${fav.browser_only&&!STANDALONE?' · Lokal':''}</div></div></div><div class="sort-actions">${button('edit-fav','✎',fav.id,'Favorit bearbeiten')}${button('delete-fav','×',fav.id,'Favorit löschen','delete')}</div></article>`;
+  }
+  function render(current,sorting,dragSort,force){
+    const favs=current.templates||[];
+    $('fav-count').textContent=favs.length;
+    const key=JSON.stringify([favs,current.groups,sorting]);
+    if(!force && renderedFavKey===key)return;
+    if(dragSort.isDragging()&&!force)return;
+    renderedFavKey=key;
+    $('favorites').classList.toggle('sorting',sorting);
+    $('sort-toggle').textContent=sorting?'✓ Fertig':'✎ Favoriten bearbeiten';
+    $('sort-toggle').setAttribute('aria-pressed',String(sorting));
+    $('fav-hint').hidden=!sorting;
+    $('fav-hint').textContent=sorting?'Am Griff ziehen, um die Reihenfolge zu ändern.':'';
+    const groups=favoriteGroups(current), namedCount=groups.filter(g=>g.name).length;
+    $('favorites').innerHTML=favs.length?groups.map((g,index)=>`<section class="favorite-group" data-group="${esc(g.name)}" aria-label="${esc(g.name||'Standard')}">
+      ${namedCount?`<div class="favorite-group-heading"><div class="group-label"><h3 ${g.name?'data-i18n-ignore':''}>${esc(g.name||'Standard')}</h3><span class="group-count">${g.items.length}</span></div><span class="group-rule" aria-hidden="true"></span>${sorting&&g.name?`<div class="group-actions"><button type="button" data-action="new-fav-group" data-group="${esc(g.name)}" aria-label="Favorit in Gruppe ${esc(g.name)} hinzufügen" title="Favorit hinzufügen">＋</button><button type="button" data-action="group-up" data-group="${esc(g.name)}" aria-label="Gruppe ${esc(g.name)} nach oben" title="Gruppe nach oben" ${index===0?'disabled':''}>↑</button><button type="button" data-action="group-down" data-group="${esc(g.name)}" aria-label="Gruppe ${esc(g.name)} nach unten" title="Gruppe nach unten" ${index===namedCount-1?'disabled':''}>↓</button><button type="button" class="group-rename-button" data-action="rename-group" data-group="${esc(g.name)}" aria-label="Gruppe ${esc(g.name)} umbenennen">✎ Umbenennen</button></div>`:''}</div>`:''}
+      <div class="favorites-grid">${g.items.map(f=>favoriteCard(f,sorting)).join('')}</div></section>`).join(''):'<p class="empty">Noch keine Favoriten. Lege deinen ersten Favoriten an.</p>';
+    const opts=(current.groups||[]).map(n=>`<option value="${esc(n)}"></option>`).join('');
+    $('favorite-group-options').innerHTML=opts;
+    renderGroupPicks(groups);
+  }
+  function renderGroupPicks(items) {
+    const groups=items.filter(g=>g.name).map(g=>g.name);
+    const field=$('edit-group'), container=$('edit-group-quick');
+    container.hidden=groups.length===0;
+    container.innerHTML=groups.map(name=>`<button type="button" class="group-quick-button" data-group-choice="edit" data-group-name="${esc(name)}" aria-pressed="${String(field.value.trim().toLocaleLowerCase()===name.toLocaleLowerCase())}" data-i18n-ignore>${esc(name)}</button>`).join('');
+  }
+  function highlightGroupPicks(prefix) {
+    const selected=$(prefix+'-group').value.trim().toLocaleLowerCase();
+    for(const button of $(prefix+'-group-quick').querySelectorAll('[data-group-choice]')) {
+      button.setAttribute('aria-pressed',String(button.dataset.groupName.toLocaleLowerCase()===selected));
+    }
+  }
+  return {render,highlightGroupPicks};
+}

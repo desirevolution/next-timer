@@ -5,7 +5,7 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 CSS = (ROOT / 'internal/server/ui/styles.css').read_text()
-APP = (ROOT / 'internal/server/ui/js/app.js').read_text()
+APP = (ROOT / 'internal/server/ui/js/favorites.js').read_text()
 assert '<span class="fav-play">▶ Starten</span>' not in APP
 assert 'class="fav-start" type="button" data-action="start-fav"' in APP
 assert 'class="sort-actions"' in APP

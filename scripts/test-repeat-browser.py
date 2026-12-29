@@ -68,13 +68,13 @@ with sync_playwright() as pw:
     page.evaluate('''() => {
       const d=new Map();Object.defineProperty(window,'localStorage',{value:{getItem:k=>d.get(k)??null,setItem:(k,v)=>d.set(k,''+v)}});
       window.EventSource=class{constructor(){this.readyState=1;}addEventListener(){} static OPEN=1};
-      window.calls=[];
+      window.reads=0;window.calls=[];
       window.now=Date.now();
       window.serverState={server_now_ms:window.now,timers:[],templates:[],groups:[],
         last_finished:{name:'Server-Kaffee',duration:'2m0s',sound:true,notify:false,ended_at_ms:window.now}};
       window.fetch=(url,opts={})=>{
         const send=(body,status=200)=>Promise.resolve(new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json'}}));
-        if(url==='/api/state')return send(window.serverState);
+        if(url==='/api/state'){window.reads++;return send(window.serverState);}
         if(url==='/api/repeat'&&opts.method==='POST'){
           window.calls.push('repeat');const t={id:'server-1',name:'Server-Kaffee',duration_ms:120000,
             remaining_ms:120000,deadline_ms:Date.now()+120000,status:'running',created_at_ms:Date.now()};
@@ -89,5 +89,6 @@ with sync_playwright() as pw:
     page.wait_for_function("window.calls.length===1")
     page.wait_for_function("document.querySelector('#hero-name').textContent==='Server-Kaffee'")
     assert page.locator('#repeat-idle').is_hidden()
+    assert page.evaluate('window.reads')==2
     print('Server repeat browser: POST /api/repeat with shared completion state: OK')
     browser.close()

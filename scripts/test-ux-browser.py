@@ -4,35 +4,10 @@ from pathlib import Path
 import re
 from playwright.sync_api import sync_playwright
 ROOT=Path(__file__).resolve().parents[1]
-UI=ROOT/'dist/static'
-MODULES={
-    'local':('local-timers.js',['parseTimerDuration','durationMilliseconds','formatDurationText','LocalTimers']),
-    'sort':('favorite-sort.js',['enableFavoriteSorting']),
-    'alerts':('alerts.js',['alertFinished','initBrowserAlarms','getDefaults','saveDefaults','permission','requestNotifications','unlockAudio','playFinishSound']),
-    'standalone':('standalone-store.js',['createStandaloneAPI']),
-    'quick':('quick-timer.js',['parseQuickTimer','parseQuickInput']),
-    'recent':('recent-timers.js',['RecentTimers']),
-    'progress':('progress-audio.js',['ProgressScheduler','ProgressSound','readProgressSettings','saveProgressSettings']),
-}
-def bundle():
-    chunks=[]
-    for module,(file,exports) in MODULES.items():
-        src=(UI/'js'/file).read_text().replace('import.meta.url','"https://nexttimer.example.test/js/alerts.js"')
-        src=re.sub(r"^import\s+\{[^}]*\}\s+from\s+['\"][^'\"]+['\"];?\s*$",'',src,flags=re.M)
-        src=re.sub(r'\bexport\s+(?=(?:async\s+)?(?:function|class|const)\b)','',src)
-        if module=='recent': pre='const {durationMilliseconds}=module_local;'
-        else: pre='const {parseTimerDuration}=module_local;' if module in ['standalone','quick'] else ''
-        chunks.append(f'const module_{module}=(()=>{{{pre}\n{src}\nreturn {{{",".join(exports)}}};}})();')
-    app=(UI/'js/app.js').read_text()
-    for filename,variable in {'favorite-sort':'sort','standalone-store':'standalone','local-timers':'local','quick-timer':'quick','alerts':'alerts','recent-timers':'recent','progress-audio':'progress'}.items():
-        pattern=rf'^import\s+\{{([^}}]+)\}}\s+from\s+[\'\"]\./{filename}\.js\?v=[^\'\"]+[\'\"];?\s*$'
-        app,count=re.subn(pattern,lambda m:f'const {{{m.group(1)}}}=module_{variable};',app,count=1,flags=re.M)
-        assert count==1,filename
-    return '\n'.join(chunks)+'\n'+app
-html=(UI/'index.html').read_text()
-html=re.sub(r'<script[^>]+src="[^"]+"[^>]*></script>','',html)
-html=re.sub(r'<link[^>]+(?:rel="(?:stylesheet|manifest|icon)")[^>]*>','',html)
-html=html.replace('</head>',f'<style>{(UI/"styles.css").read_text()}</style></head>')
+quick=ROOT/'scripts/test-quick-start-browser.py'
+ns={'__file__':str(quick)}
+exec(quick.read_text().split('with sync_playwright() as pw:')[0],ns)
+html,bundle=ns['html'],ns['browser_bundle']
 with sync_playwright() as pw:
     browser=pw.chromium.launch(headless=True,executable_path='/usr/bin/chromium',args=['--no-sandbox'])
     for width in (1100,375):

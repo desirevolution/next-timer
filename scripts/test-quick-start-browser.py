@@ -10,32 +10,24 @@ from playwright.sync_api import sync_playwright
 
 ROOT=Path(__file__).resolve().parents[1]
 UI=ROOT/'dist/static'
-MODULES={
-    'local':('local-timers.js',['parseTimerDuration','durationMilliseconds','formatDurationText','LocalTimers']),
-    'sort':('favorite-sort.js',['enableFavoriteSorting']),
-    'alerts':('alerts.js',['alertFinished','initBrowserAlarms','getDefaults','saveDefaults','permission','requestNotifications','unlockAudio','playFinishSound']),
-    'standalone':('standalone-store.js',['createStandaloneAPI']),
-    'quick':('quick-timer.js',['parseQuickTimer','parseQuickInput']),
-    'recent':('recent-timers.js',['RecentTimers']),
-    'progress':('progress-audio.js',['ProgressScheduler','ProgressSound','readProgressSettings','saveProgressSettings']),
-}
-
 def browser_bundle():
+    # Resolve the production modules' named imports for set_content() tests.
     chunks=[]
-    for module,(file,exports) in MODULES.items():
-        source=(UI/'js'/file).read_text().replace('import.meta.url', '"https://nexttimer.example.test/js/alerts.js"')
-        source=re.sub(r"^import\s+\{[^}]*\}\s+from\s+['\"][^'\"]+['\"];?\s*$",'',source,flags=re.M)
-        source=re.sub(r'\bexport\s+(?=(?:async\s+)?(?:function|class|const)\b)','',source)
-        if module=='recent': pre='const {durationMilliseconds}=module_local;'
-        else: pre='const {parseTimerDuration}=module_local;' if module in ['standalone','quick'] else ''
-        chunks.append(f'const module_{module}=(()=>{{{pre}\n{source}\nreturn {{{",".join(exports)}}};}})();')
-    app=(UI/'js/app.js').read_text()
-    mapping={'favorite-sort':'sort','standalone-store':'standalone','local-timers':'local','quick-timer':'quick','alerts':'alerts','recent-timers':'recent','progress-audio':'progress'}
-    for filename,variable in mapping.items():
-        pattern=rf'^import\s+\{{([^}}]+)\}}\s+from\s+[\'\"]\./{filename}\.js\?v=[^\'\"]+[\'\"];?\s*$'
-        app,count=re.subn(pattern,lambda m:f'const {{{m.group(1)}}}=module_{variable};',app,count=1,flags=re.M)
-        assert count==1,(filename,app[:700])
-    return '\n'.join(chunks)+'\n'+app
+    loaded={}
+    def load(match):
+        names,filename=match.groups()
+        if filename not in loaded:
+            source=read_module(filename)
+            exports=re.findall(r'^export (?:async )?(?:function|class|const) (\w+)',source,re.M)
+            source=re.sub(r'^export ','',source,flags=re.M)
+            loaded[filename]=f'module_{len(loaded)}'
+            chunks.append(f'const {loaded[filename]}=(()=>{{\n{source}\nreturn {{{",".join(exports)}}};}})();')
+        return f'const {{{names}}}={loaded[filename]};'
+    def read_module(filename):
+        source=(UI/'js'/filename).read_text().replace('import.meta.url', '"https://nexttimer.example.test/js/'+filename+'"')
+        return re.sub(r"^import\s+\{([^}]+)\}\s+from\s+'\./([\w-]+\.js)\?v=[^']+';",load,source,flags=re.M)
+    app=read_module('app.js')
+    return '\n'.join([*chunks,app])
 
 html=(UI/'index.html').read_text().replace('<html lang="de" data-mode="standalone">','<html lang="de" data-mode="standalone">')
 html=re.sub(r'<script[^>]+src="[^"]+"[^>]*></script>','',html)
@@ -114,10 +106,11 @@ with sync_playwright() as pw:
     page.set_content(server_html)
     page.evaluate("""() => {
       const d=new Map();Object.defineProperty(window,'localStorage',{value:{getItem:k=>d.get(k)??null,setItem:(k,v)=>d.set(k,''+v)}});
-      window.quickRequests=[];window.serverTimers=[];
+      window.stateReads=0;window.quickRequests=[];window.serverTimers=[];
       window.EventSource=class{constructor(){this.readyState=1;}addEventListener(){} static OPEN=1};
       window.fetch=(url,options={})=>{
         const reply=(body,status=200)=>Promise.resolve(new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json'}}));
+        if(url==='/api/state')window.stateReads++;
         if(url==='/api/state')return reply({timers:window.serverTimers,templates:[],groups:[],server_now_ms:Date.now()});
         if(url==='/api/timers'&&options.method==='POST'){
           const req=JSON.parse(options.body);window.quickRequests.push(req);
@@ -135,5 +128,6 @@ with sync_playwright() as pw:
     assert page.evaluate('window.quickRequests[0]')=={'duration':'3m','name':'Tee','browser_only':False,'alarm':None}
     page.wait_for_function("document.querySelector('#quick-input').value===''")
     assert not errors,errors
+    assert page.evaluate('window.stateReads')==2
     print('Quick Timer server mode: POST /api/timers, server defaults, no local-only flag OK')
     browser.close()

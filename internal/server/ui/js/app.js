@@ -1,10 +1,14 @@
-import {RecentTimers} from './recent-timers.js?v=46';
-import {ProgressScheduler, ProgressSound, readProgressSettings, saveProgressSettings} from './progress-audio.js?v=46';
-import {enableFavoriteSorting} from './favorite-sort.js?v=46';
-import {createStandaloneAPI} from './standalone-store.js?v=46';
-import {LocalTimers, durationMilliseconds, formatDurationText} from './local-timers.js?v=46';
-import {parseQuickTimer,parseQuickInput} from './quick-timer.js?v=46';
-import {alertFinished, initBrowserAlarms, getDefaults, saveDefaults, permission, requestNotifications, unlockAudio, playFinishSound} from './alerts.js?v=46';
+import {createStateSync} from './state.js?v=47';
+import {createTimerView} from './timer-view.js?v=47';
+import {createFavoritesView} from './favorites.js?v=47';
+import {initProgressSettings} from './settings.js?v=47';
+import {initShortcuts} from './shortcuts.js?v=47';
+import {RecentTimers} from './recent-timers.js?v=47';
+import {enableFavoriteSorting} from './favorite-sort.js?v=47';
+import {createStandaloneAPI} from './standalone-store.js?v=47';
+import {LocalTimers, durationMilliseconds, formatDurationText} from './local-timers.js?v=47';
+import {parseQuickTimer,parseQuickInput} from './quick-timer.js?v=47';
+import {alertFinished, initBrowserAlarms, getDefaults, saveDefaults, permission, requestNotifications, unlockAudio, playFinishSound} from './alerts.js?v=47';
 
 const $ = id => document.getElementById(id);
 const STANDALONE = document.documentElement.dataset.mode === 'standalone';
@@ -21,66 +25,27 @@ const durationLabel = raw => {
   const ms = durationMilliseconds(raw);
   return Number.isFinite(ms) ? fmt(ms) : String(raw ?? '');
 };
-const cachedFavorites = (() => {try {return JSON.parse(localStorage.getItem('nexttimer.templates-cache.v1') || '[]');} catch {return [];}})();
+const cacheKey = 'nexttimer.templates-cache.v1';
+let cachedJSON;
+try { if (!STANDALONE) cachedJSON=localStorage.getItem(cacheKey); } catch {}
+let cachedFavorites=[];
+try {
+  const parsed=JSON.parse(cachedJSON||'[]');
+  if(Array.isArray(parsed)) cachedFavorites=parsed;
+} catch {}
 let serverState = {timers:[],templates:cachedFavorites,server_now_ms:Date.now()};
 let current = {...serverState}, skew = 0, sorting = false, editID = null, renameGroup = null, localTimers;
-let previousOtherCount = 0;
 let serverAudioReady = STANDALONE;
-const progressSound = new ProgressSound(status=>{
-  const warning=$('progress-audio-warning');
-  if(warning) warning.hidden=status!=='blocked'&&status!=='unavailable';
-});
-let progressSettings=readProgressSettings();
-const progressScheduler=new ProgressScheduler({
-  milestone:(index,volume)=>progressSound.milestone(index,volume),
-  tick:volume=>progressSound.tick(volume),
-  silence:()=>progressSound.stop()
-},progressSettings);
-function syncProgressControls() {
-  $('progress-milestones').checked=progressSettings.milestones;
-  $('progress-ticking').checked=progressSettings.ticking;
-  $('progress-min-duration').value=String(progressSettings.minDuration);
-  $('progress-sound-threshold').hidden=!progressSettings.milestones;
-  $('progress-volume').value=String(progressSettings.volume);
-  $('progress-volume-label').value=`${progressSettings.volume} %`;
-}
-function updateProgressSettings() {
-  try {
-    progressSettings=saveProgressSettings({
-      milestones:$('progress-milestones').checked,
-      ticking:$('progress-ticking').checked,
-      minDuration:Number($('progress-min-duration').value),
-      volume:Number($('progress-volume').value)
-    });
-    progressScheduler.setSettings(progressSettings);
-    progressSound.stop(); // Switching off takes effect immediately.
-    if(progressSettings.milestones||progressSettings.ticking)void progressSound.unlock();
-    syncProgressControls();
-  } catch(e) {message(e.message,true);}
-}
-for(const id of ['progress-milestones','progress-ticking','progress-min-duration'])
-  $(id).addEventListener('change',updateProgressSettings);
-$('progress-volume').addEventListener('input',updateProgressSettings);
-$('preview-progress-milestones').addEventListener('click',()=>progressSound.preview('milestones',progressSettings.volume/100));
-$('preview-progress-ticking').addEventListener('click',()=>progressSound.preview('ticks',progressSettings.volume/100));
-window.addEventListener('storage',e=>{
-  if(e.key==='nexttimer.progress-audio.v1'){
-    progressSettings=readProgressSettings();
-    progressScheduler.setSettings(progressSettings);
-    progressSound.stop();
-    syncProgressControls();
-  }
-});
-syncProgressControls();
+const progressScheduler=initProgressSettings($,message);
 const recentTimers = new RecentTimers();
+let recentMarkup;
 let recentOpen = false, recentIndex = -1, recentDraft = '', recentChoice = null;
 // null means automatic selection (soonest running timer); otherwise pin the
 // explicitly selected timer until it disappears or finishes.
 let manualFocusID = null;
 
-let renderedFavKey = '', renderedTimerKey = '', renderedFocusID = '', savingOrder = false;
+let savingOrder = false;
 const remaining = t => t.status==='running'?Math.max(0,t.deadline_ms-(Date.now()+(t.local?0:skew))):t.remaining_ms;
-const fraction = t => t.duration_ms>0?Math.max(0,Math.min(1,1-remaining(t)/t.duration_ms)):0;
 function message(text='',error=false) {const el=$('message');el.textContent=text;el.classList.toggle('error',error);}
 function sortStatus(text='',error=false) {const el=$('sort-status');el.textContent=text;el.classList.toggle('error',error);}
 async function api(path,method='GET',body) {
@@ -90,44 +55,51 @@ async function api(path,method='GET',body) {
   return response.status===204?null:response.json();
 }
 async function perform(fn) {
-  try {await fn();message();await reload().catch(()=>draw());return true;}
+  try {await fn();message();return true;}
   catch(e){message(e.message,true);return false;}
 }
+let active=[], byID=new Map();
 function combine() {
   current={...serverState,timers:[...(serverState.timers||[]),...(localTimers?.all()||[])]};
+  byID=new Map(current.timers.map(t=>[t.id,t]));
+  active=current.timers.filter(t=>t.status==='running'||t.status==='paused')
+    .sort((a,b)=>a.created_at_ms-b.created_at_ms || a.id.localeCompare(b.id));
   // The server's focus may differ: local timers are never sent to AWTRIX.
   draw();
-  if(typeof drawRecent==='function')drawRecent();
+  drawRecent();
 }
-function apply(state) {
+const {reload, mutate, apply, reconnect} = createStateSync(api, state => {
   serverState=state;
+  serverAudioReady=true;
   skew=state.server_now_ms-Date.now();
-  try {localStorage.setItem('nexttimer.templates-cache.v1',JSON.stringify(state.templates||[]));} catch {}
+  if (!STANDALONE) {
+    const value=JSON.stringify(state.templates||[]);
+    if (value!==cachedJSON) {
+      try {localStorage.setItem(cacheKey,value);cachedJSON=value;} catch {}
+    }
+  }
   combine();
-}
-async function reload(){const state=await api('/state');serverAudioReady=true;apply(state);}
+});
 function button(action,label,id,title,extra='') {
   return `<button type="button" data-action="${action}" data-id="${esc(id)}" class="${extra}" aria-label="${esc(title)}" title="${esc(title)}">${label}</button>`;
 }
-function navigableTimers() {
-  // Stable carousel order: pausing or adjusting a countdown must never
-  // silently reshuffle the position indicator or the navigation buttons.
-  return (current.timers||[]).filter(t=>t.status==='running'||t.status==='paused')
-    .sort((a,b)=>a.created_at_ms-b.created_at_ms || a.id.localeCompare(b.id));
-}
 function focusTimer() {
-  const timers=navigableTimers();
-  if (manualFocusID && !timers.some(t=>t.id===manualFocusID)) manualFocusID=null;
-  if(manualFocusID) return timers.find(t=>t.id===manualFocusID);
-  // Automatic mode is intentionally independent of carousel/creation order.
-  return timers.filter(t=>t.status==='running')
-    .sort((a,b)=>remaining(a)-remaining(b)||a.created_at_ms-b.created_at_ms||a.id.localeCompare(b.id))[0]
-    || timers[0]; // If everything is paused, show the first paused timer.
+  const pinned=byID.get(manualFocusID);
+  if (pinned && pinned.status!=='finished') return pinned;
+  manualFocusID=null;
+  // Stable creation order resolves ties. Compare deadlines in browser time.
+  let first, deadline=Infinity;
+  for (const timer of active) {
+    if (timer.status!=='running') continue;
+    const due=timer.deadline_ms-(timer.local?0:skew);
+    if (due<deadline) {first=timer;deadline=due;}
+  }
+  return first||active[0];
 }
 function selectTimer(offset) {
-  const timers=navigableTimers();
+  const timers=active;
   if(!timers.length) return;
-  const index=Math.max(0,timers.findIndex(t=>t.id===focusTimer()?.id));
+  const index=Math.max(0,timers.indexOf(focusTimer()));
   manualFocusID=timers[(index+offset+timers.length)%timers.length].id;
   draw();
 }
@@ -142,122 +114,34 @@ async function repeatLast(){
   // The server selects its latest completion atomically. Local timers use
   // the immutable configuration captured when they ended.
   if(!STANDALONE && serverState.last_finished){
-    const started=await api('/repeat','POST');
-    if(started?.id){await reload().catch(()=>{});manualFocusID=started.id;draw();}
+    const started=await mutate('/repeat','POST');
+    if(started?.id){manualFocusID=started.id;draw();}
     return started;
   }
   return startTimer(last.duration,last.name,null,{browser_only:true,sound:last.sound,notify:last.notify,alarm:last.alarm??null});
 }
-function drawFocus(){
-  const focus=focusTimer();
-  const timers=navigableTimers();
-  // The timer display is informational, never a focusable control.
-  // Its navigation and action buttons remain individually focusable.
-  $('head-status').textContent=focus?(focus.status==='paused'?'Pausiert':focus.local&&!STANDALONE?'Lokal · läuft':'Läuft'):'Bereit';
-  const index=focus?timers.findIndex(t=>t.id===focus.id):-1;
-  $('focus-position').textContent=focus?`${index+1} von ${timers.length}`:'';
-  $('focus-previous').hidden=$('focus-next').hidden=timers.length<2;
-  $('hero-name').toggleAttribute('data-i18n-ignore',!!focus);
-  $('hero-name').textContent=focus?focus.name:'Noch kein Timer aktiv';
-  $('hero-origin').hidden=STANDALONE||!focus?.local;
-  $('hero-controls').hidden=!focus;
-  $('focus-panel').classList.toggle('idle',!focus);
-  const last=!focus?lastCompletedTimer():null;
-  $('repeat-idle').hidden=!last;
-  if(last){
-    $('repeat-last-label').textContent=L('{name} · {duration} wiederholen',
-      {name:last.name,duration:durationLabel(last.duration)});
-    $('repeat-last').setAttribute('aria-label',L('Letzten Timer {name} wiederholen',{name:last.name}));
-  }
-  if (focus?.id !== renderedFocusID) renderedFocusID=focus?.id||'';
-  for (const action of ['hero-minus','hero-toggle','hero-plus','hero-stop','hero-favorite']) $(action).dataset.id=focus?.id||'';
-  if(focus){$('hero-toggle').dataset.action=focus.status==='paused'?'resume':'pause';$('toggle-symbol').textContent=focus.status==='paused'?'▶':'Ⅱ';$('toggle-label').textContent=focus.status==='paused'?'Weiter':'Pause';}
-  refreshTime();
-}
-function refreshTime(){
-  // Auditory leader is the soonest-expiring RUNNING timer, not manual focus.
-  // A lost server connection cannot drive sounds from stale server deadlines.
-  progressScheduler.update(current.timers||[],skew,serverAudioReady);
-  const focus=focusTimer();
-  const urgent=Boolean(focus && focus.status==='running' && remaining(focus)<=10000);
-  $('focus-panel').classList.toggle('urgent',urgent);
-  $('hero-time').textContent=focus?fmt(remaining(focus)):'--:--';
-  const percentage=focus?Math.round(fraction(focus)*100):0;
-  $('hero-bar').style.width=percentage+'%';$('hero-progress').setAttribute('aria-valuenow',String(percentage));
-  for(const el of document.querySelectorAll('[data-time]')){
-    const t=(current.timers||[]).find(timer=>timer.id===el.dataset.time);
-    if(t){el.textContent=fmt(remaining(t));el.classList.toggle('urgent',t.status==='running'&&remaining(t)<=10000);}
-  }
-}
-const groupOf = fav => (fav.group||'').trim();
-// The server defines creation order; the default group is always displayed last.
-function favoriteGroups() {
-  const favs=current.templates||[];
-  const names=[...(current.groups||[])];
-  for(const fav of favs)if(groupOf(fav)&&!names.some(g=>g.toLowerCase()===groupOf(fav).toLowerCase()))names.push(groupOf(fav));
-  return [...names.map(name=>({name,items:favs.filter(f=>groupOf(f).toLowerCase()===name.toLowerCase())})).filter(g=>g.items.length),
-    {name:'',items:favs.filter(f=>!groupOf(f))}].filter(g=>g.items.length);
-}
-function favoriteCard(fav){
-  const badge=fav.shortcut?`<span class="favorite-shortcut" title="${esc(L('Mit #{number} in der Eingabe starten',{number:fav.shortcut}))}">#${esc(fav.shortcut)}</span>`:'';
-  if(!sorting)return `<article class="fav-card" data-id="${esc(fav.id)}"><button class="fav-start" type="button" data-action="start-fav" data-id="${esc(fav.id)}" aria-label="${esc(fav.name)}, ${esc(durationLabel(fav.duration))}${fav.shortcut?', Schnellstart #'+esc(fav.shortcut):''}, starten"><span class="fav-name" data-i18n-ignore>${esc(fav.name)}</span>${badge}<span class="fav-duration">${esc(durationLabel(fav.duration))}</span>${fav.browser_only&&!STANDALONE?'<span class="fav-local">Nur Browser</span>':''}</button></article>`;
-  return `<article class="fav-card" data-id="${esc(fav.id)}"><div class="sort-main"><button type="button" class="drag-handle" aria-label="${esc(L('Favorit {name} zum Sortieren ziehen',{name:fav.name}))}" title="${esc(L('Am Griff ziehen'))}">⠿</button><div class="sort-details"><div class="sort-name"><span data-i18n-ignore>${esc(fav.name)}</span> ${badge}</div><div class="sort-duration">${esc(durationLabel(fav.duration))}${fav.browser_only&&!STANDALONE?' · Lokal':''}</div></div></div><div class="sort-actions">${button('edit-fav','✎',fav.id,'Favorit bearbeiten')}${button('delete-fav','×',fav.id,'Favorit löschen','delete')}</div></article>`;
-}
-function drawFavorites(force=false){
-  const favs=current.templates||[];
-  $('fav-count').textContent=favs.length;
-  const key=JSON.stringify([favs,current.groups,sorting]);
-  if(!force && renderedFavKey===key)return;
-  if(dragSort.isDragging()&&!force)return;
-  renderedFavKey=key;
-  $('favorites').classList.toggle('sorting',sorting);
-  $('sort-toggle').textContent=sorting?'✓ Fertig':'✎ Favoriten bearbeiten';
-  $('sort-toggle').setAttribute('aria-pressed',String(sorting));
-  $('fav-hint').hidden=!sorting;
-  $('fav-hint').textContent=sorting?'Am Griff ziehen, um die Reihenfolge zu ändern.':'';
-  const groups=favoriteGroups(), headings=groups.some(g=>g.name!=='');
-  $('favorites').innerHTML=favs.length?groups.map(g=>`<section class="favorite-group" data-group="${esc(g.name)}" aria-label="${esc(g.name||'Standard')}">
-    ${headings?`<div class="favorite-group-heading"><div class="group-label"><h3 ${g.name?'data-i18n-ignore':''}>${esc(g.name||'Standard')}</h3><span class="group-count">${g.items.length}</span></div><span class="group-rule" aria-hidden="true"></span>${sorting&&g.name?`<div class="group-actions"><button type="button" data-action="new-fav-group" data-group="${esc(g.name)}" aria-label="Favorit in Gruppe ${esc(g.name)} hinzufügen" title="Favorit hinzufügen">＋</button><button type="button" data-action="group-up" data-group="${esc(g.name)}" aria-label="Gruppe ${esc(g.name)} nach oben" title="Gruppe nach oben" ${groups.filter(x=>x.name).findIndex(x=>x.name===g.name)===0?'disabled':''}>↑</button><button type="button" data-action="group-down" data-group="${esc(g.name)}" aria-label="Gruppe ${esc(g.name)} nach unten" title="Gruppe nach unten" ${groups.filter(x=>x.name).findIndex(x=>x.name===g.name)===groups.filter(x=>x.name).length-1?'disabled':''}>↓</button><button type="button" class="group-rename-button" data-action="rename-group" data-group="${esc(g.name)}" aria-label="Gruppe ${esc(g.name)} umbenennen">✎ Umbenennen</button></div>`:''}</div>`:''}
-    <div class="favorites-grid">${g.items.map(favoriteCard).join('')}</div></section>`).join(''):'<p class="empty">Noch keine Favoriten. Lege deinen ersten Favoriten an.</p>';
-  const opts=(current.groups||[]).map(n=>`<option value="${esc(n)}"></option>`).join('');
-  $('favorite-group-options').innerHTML=opts;
-  renderGroupPicks();
-}
-function renderGroupPicks() {
-  const groups=favoriteGroups().filter(g=>g.name).map(g=>g.name);
-  for (const prefix of ['edit']) {
-    const field=$(prefix+'-group'), container=$(prefix+'-group-quick');
-    container.hidden=groups.length===0;
-    container.innerHTML=groups.map(name=>`<button type="button" class="group-quick-button" data-group-choice="${esc(prefix)}" data-group-name="${esc(name)}" aria-pressed="${String(field.value.trim().toLocaleLowerCase()===name.toLocaleLowerCase())}" data-i18n-ignore>${esc(name)}</button>`).join('');
-  }
-}
-function highlightGroupPicks(prefix) {
-  const selected=$(prefix+'-group').value.trim().toLocaleLowerCase();
-  for(const button of $(prefix+'-group-quick').querySelectorAll('[data-group-choice]')) {
-    button.setAttribute('aria-pressed',String(button.dataset.groupName.toLocaleLowerCase()===selected));
-  }
-}
+const {render:renderFavorites,highlightGroupPicks}=createFavoritesView({$,L,STANDALONE,esc,durationLabel,button});
+function drawFavorites(force=false){renderFavorites(current,sorting,dragSort,force);}
 $('edit-group').addEventListener('input',()=>highlightGroupPicks('edit'));
-function drawOthers(){
-  // Finished timers are announced by the completion banner, not moved to the active list.
-  const timers=navigableTimers().filter(t=>t.id!==focusTimer()?.id);
-  $('timer-count').textContent=timers.length;
-  if (timers.length === 0) $('others-section').open = false;
-  else if (previousOtherCount === 0) $('others-section').open = true;
-  previousOtherCount = timers.length;
-  const key=JSON.stringify(timers);
-  if(key===renderedTimerKey)return;
-  renderedTimerKey=key;
-  $('timers').innerHTML=timers.length?timers.map(t=>`<div class="timer-row"><button type="button" class="timer-show" data-action="show-timer" data-id="${esc(t.id)}" title="Diesen Timer groß anzeigen"><strong data-i18n-ignore>${esc(t.name)}</strong><span class="timer-meta">${t.local&&!STANDALONE?'Nur in diesem Browser · ':''}${t.status==='paused'?'Pausiert':'Läuft'} · Anzeigen</span></button><div class="timer-right"><span class="remaining" data-time="${esc(t.id)}">${fmt(remaining(t))}</span>${t.status==='running'?button('pause','Ⅱ',t.id,'Pausieren'):t.status==='paused'?button('resume','▶',t.id,'Fortsetzen'):''}${t.status!=='finished'?button('adjust','+1m',t.id,'Eine Minute hinzufügen'):''}${button('save-as-favorite','☆',t.id,'Als Favorit speichern','timer-favorite-icon')}${button('stop','×',t.id,'Timer beenden','danger')}</div></div>`).join(''):'<p class="empty">Keine weiteren Timer.</p>';
+const view=createTimerView({$,L,STANDALONE,esc,fmt,durationLabel,button,remaining});
+function refreshTime(focus=focusTimer()){
+  progressScheduler.update(current.timers||[],skew,serverAudioReady);
+  view.updateClock(focus,byID);
 }
-function draw(){drawFocus();drawFavorites();drawOthers();}
+function draw(){
+  const focus=focusTimer();
+  view.drawFocus(focus,active,focus?null:lastCompletedTimer());
+  view.drawOthers(active,focus);
+  refreshTime(focus);
+  drawFavorites();
+}
 async function commitOrder(ids){
   if(savingOrder)return;
   const original=(current.templates||[]).map(x=>x.id);
   if(ids.join('|')===original.join('|'))return;
   savingOrder=true;
   sortStatus('Speichere Reihenfolge …');
-  try{apply(await api('/templates/order','PUT',{ids}));sortStatus('Reihenfolge gespeichert.');}
+  try{await mutate('/templates/order','PUT',{ids});sortStatus('Reihenfolge gespeichert.');}
   catch(e){sortStatus(e.message,true);await reload().catch(()=>{});}
   finally{savingOrder=false;}
 }
@@ -271,7 +155,7 @@ async function moveGroup(name, delta) {
   [groups[index],groups[target]]=[groups[target],groups[index]];
   savingOrder=true;
   sortStatus('Speichere Gruppenreihenfolge …');
-  try {apply(await api('/groups/order','PUT',{groups}));sortStatus('Gruppenreihenfolge gespeichert.');}
+  try {await mutate('/groups/order','PUT',{groups});sortStatus('Gruppenreihenfolge gespeichert.');}
   catch(e){sortStatus(e.message,true);await reload().catch(()=>{});}
   finally {savingOrder=false;}
 }
@@ -282,8 +166,8 @@ async function timerControl(id, action, deltaText) {
     localTimers.control(id,action,delta);
     return;
   }
-  if(action==='adjust') return api('/timers/'+encodeURIComponent(id)+'/adjust','POST',{delta:deltaText||'+1m'});
-  return api('/timers/'+encodeURIComponent(id)+'/'+action,'POST');
+  if(action==='adjust') return mutate('/timers/'+encodeURIComponent(id)+'/adjust','POST',{delta:deltaText||'+1m'});
+  return mutate('/timers/'+encodeURIComponent(id)+'/'+action,'POST');
 }
 function profileForm(prefix,alarm=null) {
   const defaults=getDefaults();
@@ -348,18 +232,17 @@ async function startTimer(duration,name,templateId,options={}){
   const config=fav?{browser_only:STANDALONE||!!fav.browser_only,notify:fav.notify!==false,sound:fav.sound!==false,alarm:fav.alarm??null}:{...options,browser_only:STANDALONE||!!options.browser_only};
   const started=config.browser_only
     ? localTimers.start(fav?fav.name:name,fav?fav.duration:duration,config)
-    : await api('/timers','POST',fav?{template_id:templateId}:{duration,name,...config});
+    : await mutate('/timers','POST',fav?{template_id:templateId}:{duration,name,...config});
   // A successful start is recorded with its own configuration, independent of
   // future edits or deletion of the originating favorite.
   // The server saves global starts for all connected clients; only browser-only
   // starts need to be recorded here in localStorage.
   if(config.browser_only)recentTimers.add({duration:fav?fav.duration:duration,name:fav?fav.name:name,
     options:config});
-  drawRecent();
+  if(config.browser_only) drawRecent();
   // An intentional new start must take precedence over an older pinned timer,
   // including a paused one. Do not override manual navigation afterwards.
   if(started?.id) {
-    if(!config.browser_only) await reload().catch(()=>{});
     if((current.timers||[]).some(timer=>timer.id===started.id)) {
       manualFocusID=started.id;
       draw();
@@ -396,7 +279,8 @@ function drawRecent() {
   $('recent-toggle').setAttribute('aria-expanded',String(recentOpen));
   $('recent-toggle').disabled=!entries.length;
   $('recent-popover').hidden=!recentOpen||!entries.length;
-  list.innerHTML=entries.map((entry,i)=>`<button type="button" class="recent-entry${recentIndex===i?' selected':''}" data-recent-index="${i}" aria-label="${esc(L('Timer {name} erneut starten',{name:entry.name||durationLabel(entry.duration)}))}"><span class="recent-entry-name" data-i18n-ignore>${esc(entry.name||L('Ohne Namen'))}</span><span class="recent-entry-duration">${esc(durationLabel(entry.duration))}</span><span class="recent-entry-play" aria-hidden="true">▶</span></button>`).join('');
+  const markup=entries.map((entry,i)=>`<button type="button" class="recent-entry${recentIndex===i?' selected':''}" data-recent-index="${i}" aria-label="${esc(L('Timer {name} erneut starten',{name:entry.name||durationLabel(entry.duration)}))}"><span class="recent-entry-name" data-i18n-ignore>${esc(entry.name||L('Ohne Namen'))}</span><span class="recent-entry-duration">${esc(durationLabel(entry.duration))}</span><span class="recent-entry-play" aria-hidden="true">▶</span></button>`).join('');
+  if(markup!==recentMarkup){list.innerHTML=markup;recentMarkup=markup;}
 }
 function closeRecent() {recentOpen=false;drawRecent();}
 function resetRecentSelection(){recentIndex=-1;recentChoice=null;}
@@ -432,7 +316,7 @@ $('recent-list').addEventListener('click',async event=>{
 });
 $('recent-clear').addEventListener('click',async()=>{
   recentTimers.clear();
-  if(!STANDALONE){try{await api('/recent','DELETE');await reload();}catch(e){message(e.message,true);}}
+  if(!STANDALONE){try{await mutate('/recent','DELETE');}catch(e){message(e.message,true);}}
   closeRecent();resetRecentSelection();
 });
 quickInput.addEventListener('keydown',event=>{
@@ -495,7 +379,6 @@ $('quick-form').addEventListener('submit', async event => {
     // Once a timer is started the global timer shortcuts should work right
     // away. Do not steal focus from controls the user navigated to meanwhile.
     if (document.activeElement === quickInput) quickInput.blur();
-    await reload().catch(() => draw());
   } catch (error) {
     quickError.textContent = error.message;
     quickInput.setAttribute('aria-invalid', 'true');
@@ -552,9 +435,8 @@ $('edit-form').addEventListener('submit',async e=>{
     const shortcut=$('edit-shortcut').value;
     if(shortcut && (current.templates||[]).some(f=>f.id!==editID && f.shortcut===shortcut))throw Error(`Schnellstart #${shortcut} ist bereits vergeben.`);
     const payload={name,duration:normalized.duration,group:$('edit-group').value.trim(),shortcut,browser_only:STANDALONE||$('edit-browser-only').checked,alarm:profileValues('edit-')};
-    await api(editID?'/templates/'+encodeURIComponent(editID):'/templates',editID?'PUT':'POST',payload);
+    await mutate(editID?'/templates/'+encodeURIComponent(editID):'/templates',editID?'PUT':'POST',payload);
     $('favorite-dialog').close();
-    await reload();
     // No toast needed: the newly saved favorite is immediately visible.
     $('fav-title').scrollIntoView({block:'nearest',behavior:window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
   } catch(error) {$('edit-error').textContent=error.message;}
@@ -613,7 +495,7 @@ $('group-form').addEventListener('submit',async e=>{
   e.preventDefault();if(!renameGroup)return;
   $('group-submit').disabled=true;
   try {
-    apply(await api('/groups/'+encodeURIComponent(renameGroup),'PUT',{name:$('group-rename').value.trim()}));
+    await mutate('/groups/'+encodeURIComponent(renameGroup),'PUT',{name:$('group-rename').value.trim()});
     $('group-dialog').close();message('Gruppe umbenannt.');
   } catch(error) {$('group-error').textContent=error.message;}
   finally {$('group-submit').disabled=false;}
@@ -630,47 +512,12 @@ function confirmStop(id) {
   confirmAction({title:'Timer beenden?',description:L('„{name}“ ({time} verbleibend) wirklich beenden?',{name:timer.name,time:fmt(remaining(timer))}),label:'Timer beenden',
     run:()=>perform(()=>timerControl(id,'stop'))});
 }
-// Esc works across the main screen, including buttons, favorites and the
-// advanced timer options. Open dialogs retain native Escape-to-close.
-document.addEventListener('keydown',event=>{
-  if(event.defaultPrevented || event.repeat || event.isComposing ||
-     event.altKey || event.ctrlKey || event.metaKey || document.querySelector('dialog[open]')) return;
-  if(event.key==='Escape') {
-    event.preventDefault();
-    if(recentOpen){closeRecent();event.preventDefault();return;}
-    if(event.target===quickInput && (quickInput.value || quickError.textContent)) {
-      resetRecentSelection();
-      quickInput.value='';
-      quickInput.dispatchEvent(new Event('input',{bubbles:true}));
-      return;
-    }
-    // No special timer focus mode: leaving any focused control makes global
-    // arrows available. From the unfocused page Esc returns to quick entry.
-    if(event.target===document.body || event.target===document.documentElement) focusQuickInput(true);
-    else if(document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    return;
-  }
-  // Keep native caret / range / selector navigation intact. Elsewhere the
-  // left/right arrows cycle the displayed timer without a special focus mode.
-  if(event.target.closest('input,textarea,select,[contenteditable="true"],[role="slider"],[role="spinbutton"],[role="radiogroup"],[role="listbox"],[role="tablist"]'))return;
-  if(event.key==='ArrowLeft' || event.key==='ArrowRight') {
-    if(!focusTimer())return;
-    event.preventDefault();
-    selectTimer(event.key==='ArrowLeft'?-1:1);
-    return;
-  }
-  const key=event.key.toLowerCase();
-  if(key==='n') {event.preventDefault();focusQuickInput(true);}
-  else if(event.key==='?' || (event.code==='Slash' && event.shiftKey)) {event.preventDefault();$('shortcuts-dialog').showModal();}
-  else if(key==='r' && lastCompletedTimer()) {
-    event.preventDefault();perform(()=>repeatLast());
-  }
-  else if(key==='p' && focusTimer()) {
-    event.preventDefault();
-    const timer=focusTimer();
-    manualFocusID=timer.id; // pausing keeps this timer in view for resuming
+initShortcuts({quickInput,quickError,isRecentOpen:()=>recentOpen,closeRecent,resetRecentSelection,
+  focusQuickInput,focusTimer,selectTimer,lastCompletedTimer,repeat:()=>perform(repeatLast),confirmStop,
+  toggle(timer){
+    manualFocusID=timer.id;
     perform(()=>timerControl(timer.id,timer.status==='paused'?'resume':'pause'));
-  } else if(key==='s' && focusTimer()) {event.preventDefault();confirmStop(focusTimer().id);}
+  }
 });
 document.addEventListener('click',e=>{
   const groupButton=e.target.closest('button[data-group-choice]');
@@ -702,7 +549,7 @@ document.addEventListener('click',e=>{
   }
   if(action==='delete-fav'){
     const fav=(current.templates||[]).find(t=>t.id===id);
-    if(fav)confirmAction({title:'Favorit löschen?',description:L('„{name}“ wird dauerhaft gelöscht.',{name:fav.name}),label:'Löschen',run:()=>perform(()=>api('/templates/'+encodeURIComponent(id),'DELETE'))});
+    if(fav)confirmAction({title:'Favorit löschen?',description:L('„{name}“ wird dauerhaft gelöscht.',{name:fav.name}),label:'Löschen',run:()=>perform(()=>mutate('/templates/'+encodeURIComponent(id),'DELETE'))});
     return;
   }
   if(action==='save-as-favorite'){
@@ -722,19 +569,12 @@ document.addEventListener('click',e=>{
 });
 const events=STANDALONE?null:new EventSource('/api/events');
 events?.addEventListener('state',e=>{
-  try{const event=JSON.parse(e.data);serverAudioReady=true;apply(event.state);if(event.type==='finished'&&event.timer)alertFinished(event.timer);$('connect').textContent='Verbunden';$('live').classList.remove('off');}
+  try{const event=JSON.parse(e.data);apply(event.state);if(event.type==='finished'&&event.timer)alertFinished(event.timer);$('connect').textContent='Verbunden';$('live').classList.remove('off');}
   catch(error){console.error(error);}
 });
-events?.addEventListener('error',()=>{serverAudioReady=false;$('connect').textContent='Verbinde erneut …';$('live').classList.add('off');});
+events?.addEventListener('error',()=>{reconnect();serverAudioReady=false;$('connect').textContent='Verbinde erneut …';$('live').classList.add('off');});
 initBrowserAlarms();
 document.addEventListener('pointerdown', unlockAudio, {passive:true});
-// Unlock only from real user interactions; never play queued/missed cues later.
-document.addEventListener('pointerdown',()=>{
-  if(progressSettings.milestones||progressSettings.ticking)void progressSound.unlock();
-},{passive:true});
-document.addEventListener('keydown',()=>{
-  if(progressSettings.milestones||progressSettings.ticking)void progressSound.unlock();
-},{passive:true});
 function updateNotificationButton(){
   const p=permission();
   const action=$('notifications-enable'),status=$('notifications-status');
@@ -780,7 +620,7 @@ if(STANDALONE){
         localTimers.restoreLastFinished(raw.last_finished??null);
         localStorage.setItem('nexttimer.local-timers.v1',JSON.stringify(data.timers));
         localTimers.timers=localTimers.read();
-        await reload();drawRecent();message('Sicherung importiert.');
+        await reload();message('Sicherung importiert.');
       }});
     }catch(err){message(err.message,true);}
     finally{e.target.value='';}
