@@ -51,12 +51,12 @@ func TestLocalExpiryAndFocusSelection(t *testing.T) {
 	a := store.create(30*time.Millisecond, "Kurz")
 	b := store.create(15*time.Minute, "Lang")
 	remote := protocol.Snapshot{FocusID: "server", Timers: []protocol.TimerView{{ID: "server", Name: "Remote", Status: "running", DeadlineMS: time.Now().Add(10 * time.Minute).UnixMilli()}}}
-	snap := mergeLocal(remote, store.snapshot())
+	snap := mergeLocal(remote, store.snapshot(), time.Now(), 0)
 	if snap.FocusID != a.ID {
 		t.Fatalf("short timer must be primary, got %s", snap.FocusID)
 	}
 	time.Sleep(45 * time.Millisecond)
-	snap = mergeLocal(remote, store.snapshot())
+	snap = mergeLocal(remote, store.snapshot(), time.Now(), 0)
 	if snap.FocusID != "server" {
 		t.Fatalf("expected server to become primary, got %s", snap.FocusID)
 	}

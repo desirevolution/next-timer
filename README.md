@@ -134,6 +134,12 @@ Server timer IDs are opaque random strings (16 lowercase Base32 characters). A s
 
 `--local` opens a local dashboard or starts an explicit duration only. Commands accessing server favorites or server timers are rejected without a network request. In a connected dashboard, browser-only favorites can still be started locally. Exiting a directly started server timer session attempts to stop only its own timer, provided the server state is reachable. If unreachable, the CLI reports that the timer may still be running. `resume` without a selector resumes the only paused timer; if there are several, specify an ID.
 
+### Live connection and offline mode
+
+The interactive TUI and compact `watch` use the same live server state via SSE. If the event stream is unavailable, the client tries REST immediately and then every five seconds, while periodically reconnecting SSE. Polling stops once a fresh SSE snapshot arrives. Connection status is shown in the terminal.
+
+When neither transport works, the last known server state remains visible. Server timer controls and remote starts are blocked until connectivity returns; no writes are queued or replayed. A remote countdown reaching zero offline is not proof of completion. Local timers use the client's own clock and remain usable, including explicit local starts (prefix the TUI input with `!`). The `--local` mode makes no server requests. A silent stream may take up to 35 seconds to be detected as disconnected.
+
 ## Configuration and build
 
 See [`.env.example`](.env.example) for all Docker settings. Main options:

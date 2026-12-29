@@ -37,9 +37,9 @@ func (s *localStore) create(duration time.Duration, name string) protocol.TimerV
 	t := protocol.TimerView{
 		ID: "L" + strconv.Itoa(s.next), Name: name, Status: "running",
 		DurationMS: duration.Milliseconds(), RemainingMS: duration.Milliseconds(),
-		CreatedAtMS: now.UnixMilli(), DeadlineMS: time.Unix(0, now.Add(duration).UnixNano()).UnixMilli(), Local: true,
+		CreatedAtMS: now.UnixMilli(), DeadlineMS: now.Add(duration).UnixMilli(), Local: true,
 	}
-	s.timers = append(s.timers, localEntry{timer: t, deadline: time.Unix(0, now.Add(duration).UnixNano())})
+	s.timers = append(s.timers, localEntry{timer: t, deadline: now.Add(duration)})
 	return t
 }
 
@@ -110,7 +110,7 @@ func (s *localStore) control(id, action, delta string) error {
 			if e.timer.Status != "paused" {
 				return fmt.Errorf("Timer ist nicht pausiert")
 			}
-			e.deadline = time.Unix(0, now.Add(time.Duration(e.timer.RemainingMS)*time.Millisecond).UnixNano())
+			e.deadline = now.Add(time.Duration(e.timer.RemainingMS) * time.Millisecond)
 			e.timer.DeadlineMS = e.deadline.UnixMilli()
 			e.timer.Status = "running"
 		case "adjust":
@@ -140,7 +140,7 @@ func (s *localStore) control(id, action, delta string) error {
 			e.timer.DurationMS = total
 			e.timer.RemainingMS = newRemaining.Milliseconds()
 			if e.timer.Status == "running" {
-				e.deadline = time.Unix(0, now.Add(newRemaining).UnixNano())
+				e.deadline = now.Add(newRemaining)
 				e.timer.DeadlineMS = e.deadline.UnixMilli()
 			}
 		case "stop":
@@ -156,26 +156,44 @@ func (s *localStore) control(id, action, delta string) error {
 	return fmt.Errorf("lokaler Timer %s nicht gefunden", id)
 }
 
-// mergeLocal makes the shortest remaining running timer the client-side focus.
-// It never changes the server's own FocusID.
-func mergeLocal(remote protocol.Snapshot, local []protocol.TimerView) protocol.Snapshot {
-	remote.Timers = append(remote.Timers, local...)
+// timerNow is the clock in the timer's own time domain. Only server
+// deadlines and creation timestamps are affected by server clock skew.
+func timerNow(t protocol.TimerView, now time.Time, skew time.Duration) time.Time {
+	if t.Local {
+		return now
+	}
+	return now.Add(skew)
+}
+
+// mergeLocal selects the shortest remaining running timer on a common time
+// basis. It never mutates the server snapshot or server's focus.
+func mergeLocal(remote protocol.Snapshot, local []protocol.TimerView, now time.Time, skew time.Duration) protocol.Snapshot {
+	remote.Timers = append(append([]protocol.TimerView(nil), remote.Timers...), local...)
 	var best *protocol.TimerView
 	for i := range remote.Timers {
 		t := &remote.Timers[i]
 		if t.Status != "running" {
 			continue
 		}
-		if best == nil || t.DeadlineMS < best.DeadlineMS || (t.DeadlineMS == best.DeadlineMS && t.ID < best.ID) {
+		if best == nil {
+			best = t
+			continue
+		}
+		left, bestLeft := remaining(*t, timerNow(*t, now, skew)), remaining(*best, timerNow(*best, now, skew))
+		created, bestCreated := t.CreatedAtMS, best.CreatedAtMS
+		if !t.Local {
+			created -= skew.Milliseconds()
+		}
+		if !best.Local {
+			bestCreated -= skew.Milliseconds()
+		}
+		if left < bestLeft || (left == bestLeft && (created < bestCreated || (created == bestCreated && t.ID < best.ID))) {
 			best = t
 		}
 	}
 	remote.FocusID = ""
 	if best != nil {
 		remote.FocusID = best.ID
-	}
-	if remote.ServerNowMS == 0 {
-		remote.ServerNowMS = time.Now().UnixMilli()
 	}
 	return remote
 }

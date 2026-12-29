@@ -95,43 +95,72 @@ func watch(selector string, compact bool) error {
 	}
 	ticker := time.NewTicker(125 * time.Millisecond)
 	defer ticker.Stop()
+	updates := liveSnapshots(ctx, defaultLiveTiming)
+	defer func() {
+		stop()
+		for range updates {
+		}
+	}()
 	var snap protocol.Snapshot
-	var lastFetch time.Time
-	var skewMs int64
-	var lastFrame string
-	var lastLine string
-	for {
-		now := time.Now()
-		if now.Sub(lastFetch) >= 750*time.Millisecond {
-			started := time.Now()
-			s, err := state()
-			if err != nil {
-				return err
-			}
-			received := time.Now()
-			snap = s
-			// Estimate the server clock at the request midpoint, not its end.
-			skewMs = s.ServerNowMS - started.Add(received.Sub(started)/2).UnixMilli()
-			lastFetch = received
-		}
-		t, err := mainTimer(snap, selector, false)
+	var skew time.Duration
+	mode := connConnecting
+	id := ""
+	explicit := selector != "" && selector != "focus"
+	lastFrame := ""
+	render := func() {
+		now := time.Now().Add(skew)
 		frame := "Kein laufender Timer. Strg+C schließt nur diese Anzeige."
-		if err == nil {
-			frame = renderWatch(t, now.Add(time.Duration(skewMs)*time.Millisecond), compact, tty)
+		var t *protocol.TimerView
+		if explicit {
+			t = findTimer(snap, id)
+		} else {
+			t = findTimer(snap, snap.FocusID)
 		}
-		if tty {
-			if frame != lastFrame {
-				fmt.Printf("\x1b[H\x1b[J%s", frame)
-				lastFrame = frame
+		if t != nil {
+			frame = renderWatch(*t, now, compact, tty)
+			if !mode.online() && t.Status == "running" && remaining(*t, now) == 0 {
+				frame += " · Bestätigung ausstehend"
 			}
-		} else if frame != lastLine {
-			fmt.Println(frame)
-			lastLine = frame
+		} else if explicit && id != "" {
+			frame = "Timer nicht mehr vorhanden – Abschluss unbekannt"
 		}
+		if mode != connLive {
+			frame += " · " + mode.label()
+		}
+		if frame == lastFrame {
+			return
+		}
+		lastFrame = frame
+		if tty {
+			fmt.Printf("\x1b[H\x1b[J%s", frame)
+		} else {
+			fmt.Println(frame)
+		}
+	}
+	render()
+	for {
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-ticker.C:
+			render()
+		case msg, ok := <-updates:
+			if !ok {
+				return nil
+			}
+			mode = msg.mode
+			if !msg.statusOnly && msg.err == nil {
+				snap = msg.snap
+				skew = msg.skew()
+				if explicit && id == "" {
+					t, err := mainTimer(snap, selector, false)
+					if err != nil {
+						return err
+					}
+					id = t.ID
+				}
+			}
+			render()
 		}
 	}
 }

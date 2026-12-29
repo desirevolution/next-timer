@@ -1,6 +1,7 @@
 package client
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/url"
@@ -32,12 +33,6 @@ const (
 )
 
 type pulseMsg time.Time
-type snapshotMsg struct {
-	snap        protocol.Snapshot
-	err         error
-	requestedAt time.Time
-	receivedAt  time.Time
-}
 type actionMsg struct {
 	stayInOverview bool
 	err            error
@@ -47,43 +42,51 @@ type actionMsg struct {
 }
 
 type tuiModel struct {
-	snap          protocol.Snapshot
-	remote        protocol.Snapshot
-	locals        *localStore
-	localOnly     bool
-	cliLaunch     bool // timer was created by a direct CLI command; exit instead of showing overview
-	now           time.Time
-	skew          time.Duration
-	width, height int
-	ticks         int
-	mode          tuiMode
-	previousMode  tuiMode
-	section       tuiSection
-	selectedID    string // empty = follow the server's primary timer
-	favoriteIndex int
-	watchID       string // pinned to a specific timer; not the global primary ID
-	pendingWatch  bool
-	doneName      string
-	doneSince     time.Time
-	confirmID     string
-	confirmName   string
-	input         string
-	message       string
-	exitErr       error
+	snap           protocol.Snapshot
+	remote         protocol.Snapshot
+	locals         *localStore
+	localOnly      bool
+	cliLaunch      bool // timer was created by a direct CLI command; exit instead of showing overview
+	now            time.Time
+	skew           time.Duration
+	width, height  int
+	connection     connectionMode
+	updates        <-chan snapshotMsg
+	resolveWatch   bool
+	watchSelector  string
+	watchStartedMS int64
+	mode           tuiMode
+	previousMode   tuiMode
+	section        tuiSection
+	selectedID     string // empty = follow the server's primary timer
+	favoriteIndex  int
+	watchID        string // pinned to a specific timer; not the global primary ID
+	pendingWatch   bool
+	doneName       string
+	doneSince      time.Time
+	confirmID      string
+	confirmName    string
+	input          string
+	message        string
+	exitErr        error
 }
 
-func fetchSnapshotFor(localOnly bool) tea.Msg {
-	if localOnly {
-		return snapshotMsg{snap: protocol.Snapshot{ServerNowMS: time.Now().UnixMilli()}}
-	}
-	start := time.Now()
-	s, err := state()
-	return snapshotMsg{snap: s, err: err, requestedAt: start, receivedAt: time.Now()}
-}
 func pulse() tea.Cmd {
 	return tea.Tick(200*time.Millisecond, func(t time.Time) tea.Msg { return pulseMsg(t) })
 }
-func (m tuiModel) Init() tea.Cmd { return pulse() }
+func (m tuiModel) receiveSnapshot() tea.Cmd {
+	if m.updates == nil {
+		return nil
+	}
+	return func() tea.Msg {
+		msg, ok := <-m.updates
+		if !ok {
+			return nil
+		}
+		return msg
+	}
+}
+func (m tuiModel) Init() tea.Cmd { return tea.Batch(pulse(), m.receiveSnapshot()) }
 
 func activeTimers(s protocol.Snapshot) []protocol.TimerView {
 	list := make([]protocol.TimerView, 0, len(s.Timers))
@@ -120,7 +123,46 @@ func (m tuiModel) target() *protocol.TimerView {
 	}
 	return findTimer(m.snap, m.snap.FocusID)
 }
-func (m tuiModel) serverNow() time.Time { return m.now.Add(m.skew) }
+func (m tuiModel) remaining(t protocol.TimerView) time.Duration {
+	return remaining(t, timerNow(t, m.now, m.skew))
+}
+func (m tuiModel) serverOnline() bool { return !m.localOnly && m.connection.online() }
+func (m tuiModel) awaitingConfirmation(t protocol.TimerView) bool {
+	return !t.Local && t.Status == "running" && m.remaining(t) == 0 && !m.serverOnline()
+}
+func (m tuiModel) connectionLabel() string {
+	if m.localOnly {
+		return "● Nur Client"
+	}
+	return m.connection.label()
+}
+func (m tuiModel) control(id, action, delta string) (tuiModel, tea.Cmd) {
+	if !isLocalID(id) && !m.serverOnline() {
+		m.message = "Server offline – Aktion nicht gesendet"
+		return m, nil
+	}
+	return m, controlCmd(id, action, delta, m.locals)
+}
+func (m tuiModel) favorite(t protocol.Template, overview bool) (tuiModel, tea.Cmd) {
+	if !t.BrowserOnly && !m.serverOnline() {
+		m.message = "Server offline – Favorit nicht gestartet"
+		return m, nil
+	}
+	return m, startFavoriteCmd(t, m.locals, false, overview)
+}
+func (m tuiModel) create(input string, overview bool) (tuiModel, tea.Cmd) {
+	if !m.serverOnline() && !m.localOnly && !strings.HasPrefix(strings.TrimSpace(input), "!") {
+		parsed, err := protocol.ParseQuickInput(input)
+		if err == nil && parsed.Shortcut != "" {
+			if t, e := favoriteBySelector(m.snap.Templates, "#"+parsed.Shortcut); e == nil && t.BrowserOnly {
+				return m, startFavoriteCmd(*t, m.locals, false, overview)
+			}
+		}
+		m.message = "Server offline – ! vor der Dauer startet lokal"
+		return m, nil
+	}
+	return m, createCmd(input, m.snap.Templates, m.locals, m.localOnly, overview)
+}
 
 func controlCmd(id, action, delta string, locals *localStore) tea.Cmd {
 	return func() tea.Msg {
@@ -214,42 +256,79 @@ func (m tuiModel) newWatch(id string) tuiModel {
 	m.doneName = ""
 	m.doneSince = time.Time{}
 	m.pendingWatch = findTimer(m.snap, id) == nil
+	m.watchStartedMS = 0
 	m.selectedID = ""
 	return m
 }
 
+func (m tuiModel) refreshLocal() tuiModel {
+	if m.locals != nil {
+		m.snap = mergeLocal(m.remote, m.locals.snapshot(), m.now, m.skew)
+		if m.localOnly {
+			m.snap.LastFinished = m.locals.completed()
+		}
+	}
+	return m
+}
 func (m tuiModel) handleSnapshot(s protocol.Snapshot) tuiModel {
 	m.remote = s
-	if m.locals != nil {
-		s = mergeLocal(s, m.locals.snapshot())
-	}
-	if m.localOnly && m.locals != nil {
-		s.LastFinished = m.locals.completed()
-	}
 	m.snap = s
-	m.skew = time.UnixMilli(s.ServerNowMS).Sub(time.Now())
-	if m.pendingWatch && findTimer(s, m.watchID) != nil {
-		m.pendingWatch = false
+	m = m.refreshLocal()
+	if m.resolveWatch {
+		m.resolveWatch = false
+		t, err := mainTimer(s, m.watchSelector, false)
+		if err != nil {
+			m.exitErr = err
+			return m
+		}
+		m = m.newWatch(t.ID)
 	}
 	if m.selectedID != "" {
-		if t := findTimer(s, m.selectedID); t == nil || (t.Status != "running" && t.Status != "paused") {
+		if t := findTimer(m.snap, m.selectedID); t == nil || (t.Status != "running" && t.Status != "paused") {
 			m.selectedID = ""
 		}
 	}
 	if m.favoriteIndex >= len(s.Templates) {
 		m.favoriteIndex = max(0, len(s.Templates)-1)
 	}
-	if m.mode == watchMode && !m.cliLaunch && m.watchID != "" && !m.pendingWatch && m.doneSince.IsZero() {
-		watched := findTimer(s, m.watchID)
-		if watched == nil || watched.Status == "finished" {
-			if watched != nil {
-				m.doneName = watched.Name
-			} else if m.doneName == "" {
-				m.doneName = "Timer"
-			}
+	return m.checkWatched(true)
+}
+
+// A missing timer is not an elapsed timer. Only an explicit finished state
+// drives the completion display; a fresh snapshot can establish removal.
+func (m tuiModel) checkWatched(freshRemote bool) tuiModel {
+	if m.mode != watchMode || m.watchID == "" || !m.doneSince.IsZero() {
+		return m
+	}
+	t := findTimer(m.snap, m.watchID)
+	if t != nil {
+		m.pendingWatch = false
+		if t.Status == "finished" && !m.cliLaunch {
+			m.doneName = t.Name
 			m.doneSince = time.Now()
 		}
+		return m
 	}
+	if !isLocalID(m.watchID) && !freshRemote && !(m.serverOnline() && !m.pendingWatch) {
+		return m
+	}
+	if m.pendingWatch {
+		if isLocalID(m.watchID) {
+			return m
+		}
+		// A snapshot from before the acknowledged start may arrive first.
+		if m.watchStartedMS != 0 && m.remote.ServerNowMS <= m.watchStartedMS {
+			return m
+		}
+	}
+	m.pendingWatch = false
+	m.message = "Timer nicht mehr vorhanden – Abschluss unbekannt"
+	if m.cliLaunch {
+		m.exitErr = errors.New(m.message)
+		return m
+	}
+	m.mode = overviewMode
+	m.watchID = ""
 	return m
 }
 
@@ -262,7 +341,7 @@ func (m tuiModel) attachedTimerFinished() bool {
 		return false
 	}
 	t := findTimer(m.snap, m.watchID)
-	return t == nil || t.Status == "finished" || t.Status == "stopped"
+	return (t == nil && m.exitErr != nil) || (t != nil && (t.Status == "finished" || t.Status == "stopped"))
 }
 
 func (m tuiModel) advanceAfterDone() tuiModel {
@@ -323,56 +402,37 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = x.Width, x.Height
 	case snapshotMsg:
-		if x.err != nil {
-			m.exitErr = fmt.Errorf("Verbindung zum NextTimer-Server verloren: %w", x.err)
+		if x.mode.online() && !m.connection.online() && strings.HasPrefix(m.message, "Server offline") {
+			m.message = ""
+		}
+		m.connection = x.mode
+		if !x.statusOnly && x.err == nil {
+			if x.snap.ServerNowMS != 0 {
+				m.skew = x.skew()
+			}
+			m.now = time.Now()
+			m = m.handleSnapshot(x.snap)
+		} else if x.err != nil && x.mode == connLive {
+			m.connection = connOffline
+		}
+		if m.exitErr != nil || m.attachedTimerFinished() {
 			return m, tea.Quit
 		}
-		m = m.handleSnapshot(x.snap)
-		if !x.requestedAt.IsZero() && !x.receivedAt.IsZero() {
-			midpoint := x.requestedAt.Add(x.receivedAt.Sub(x.requestedAt) / 2)
-			m.skew = time.UnixMilli(x.snap.ServerNowMS).Sub(midpoint)
-		}
-		if m.attachedTimerFinished() {
-			return m, tea.Quit
-		}
+		return m, m.receiveSnapshot()
 	case pulseMsg:
 		m.now = time.Time(x)
-		if m.locals != nil {
-			// Local timers reach finished without any server round-trip.
-			m.snap = mergeLocal(m.remote, m.locals.snapshot())
-			if m.localOnly {
-				m.snap.LastFinished = m.locals.completed()
-			}
-			if m.mode == watchMode && !m.cliLaunch && m.watchID != "" && m.doneSince.IsZero() && !m.pendingWatch {
-				if t := findTimer(m.snap, m.watchID); t == nil || t.Status == "finished" {
-					m.doneName = "Timer"
-					if t != nil {
-						m.doneName = t.Name
-					}
-					m.doneSince = time.Now()
-				}
-			}
-		}
+		m = m.refreshLocal().checkWatched(false)
 		if m.attachedTimerFinished() {
 			return m, tea.Quit
 		}
 		m = m.advanceAfterDone()
-		m.ticks++
-		fetchEvery := 5 // once/second normally
-		if m.cliLaunch && m.mode == watchMode {
-			if t := findTimer(m.snap, m.watchID); t != nil && remaining(*t, m.serverNow()) < 2*time.Second {
-				fetchEvery = 2 // check finish confirmation faster near zero
-			}
-		}
-		if m.ticks%fetchEvery == 0 {
-			return m, tea.Batch(pulse(), func() tea.Msg { return fetchSnapshotFor(m.localOnly) })
-		}
 		return m, pulse()
 	case actionMsg:
 		if x.err != nil {
 			m.message = x.err.Error()
 		} else {
-			m.message = x.info
+			m.message = ""
+			m = m.refreshLocal()
 			if x.started != nil {
 				if x.stayInOverview {
 					m.mode = overviewMode
@@ -380,6 +440,7 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					m.pendingWatch = false
 				} else {
 					m = m.newWatch(x.started.ID)
+					m.watchStartedMS = x.started.CreatedAtMS
 				}
 			}
 			if x.stopped && m.cliLaunch {
@@ -392,7 +453,7 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.doneSince = time.Time{}
 			}
 		}
-		return m, func() tea.Msg { return fetchSnapshotFor(m.localOnly) }
+		return m, nil
 	case tea.KeyPressMsg:
 		key := x.String()
 		// String() prefers printable Text even when Alt/Ctrl is pressed.
@@ -416,7 +477,7 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.mode = m.previousMode
 				m.confirmID, m.confirmName = "", ""
 				if id != "" {
-					return m, controlCmd(id, "stop", "", m.locals)
+					return m.control(id, "stop", "")
 				}
 			}
 			return m, nil
@@ -428,7 +489,7 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			case "enter", "alt+enter":
 				entry := m.input
 				m.mode, m.input = overviewMode, ""
-				return m, createCmd(entry, m.snap.Templates, m.locals, m.localOnly, key == "alt+enter")
+				return m.create(entry, key == "alt+enter")
 			case "backspace":
 				if len(m.input) > 0 {
 					_, n := utf8.DecodeLastRuneInString(m.input)
@@ -470,6 +531,10 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// The stop-confirmation shortcut remains available in the dashboard.
 		if key == "x" && m.mode != watchMode {
 			if t := m.target(); t != nil && (t.Status == "running" || t.Status == "paused") {
+				if !t.Local && !m.serverOnline() {
+					m.message = "Server offline – Aktion nicht gesendet"
+					return m, nil
+				}
 				m.previousMode = m.mode
 				m.mode = confirmStopMode
 				m.confirmID, m.confirmName = t.ID, t.Name
@@ -481,15 +546,15 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				switch key {
 				case "space", "p":
 					if t.Status == "running" {
-						return m, controlCmd(t.ID, "pause", "", m.locals)
+						return m.control(t.ID, "pause", "")
 					}
 					if t.Status == "paused" {
-						return m, controlCmd(t.ID, "resume", "", m.locals)
+						return m.control(t.ID, "resume", "")
 					}
 				case "+", "=":
-					return m, controlCmd(t.ID, "adjust", "+1m", m.locals)
+					return m.control(t.ID, "adjust", "+1m")
 				case "-":
-					return m, controlCmd(t.ID, "adjust", "-1m", m.locals)
+					return m.control(t.ID, "adjust", "-1m")
 				}
 			}
 			return m, nil
@@ -502,6 +567,10 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if key == "r" && !m.cliLaunch {
 			// Repeats from the shared server in connected mode; from the
 			// process-local completion state in standalone TUI mode.
+			if !m.localOnly && !m.serverOnline() {
+				m.message = "Server offline – Wiederholen nicht gesendet"
+				return m, nil
+			}
 			return m, repeatCmd(m.locals, m.localOnly)
 		}
 		if m.mode == watchMode {
@@ -523,7 +592,7 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.message = err.Error()
 				return m, nil
 			}
-			return m, startFavoriteCmd(*favorite, m.locals, false, stay)
+			return m.favorite(*favorite, stay)
 		}
 		switch key {
 		case "tab":
@@ -544,7 +613,7 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "enter", "alt+enter":
 			if m.section == favoritesSection {
 				if m.favoriteIndex < len(m.snap.Templates) {
-					return m, startFavoriteCmd(m.snap.Templates[m.favoriteIndex], m.locals, m.localOnly, key == "alt+enter")
+					return m.favorite(m.snap.Templates[m.favoriteIndex], key == "alt+enter")
 				}
 			} else if t := m.target(); t != nil {
 				m = m.newWatch(t.ID)
@@ -601,30 +670,32 @@ func shortName(name string, limit int) string {
 
 // runTUIConfigured never stops timers in a normal dashboard or watch session.
 // Only direct CLI launches opt in to the owned-timer lifecycle.
-func runTUIConfigured(id string, locals *localStore, localOnly, cliLaunch bool) error {
-	var s protocol.Snapshot
-	var err error
-	requestedAt := time.Now()
-	if !localOnly {
-		s, err = state()
-		if err != nil {
-			return err
-		}
-	}
-	receivedAt := time.Now()
+func runTUIConfigured(id string, locals *localStore, localOnly, cliLaunch bool, watchSelector ...string) error {
 	if locals == nil {
 		locals = &localStore{}
 	}
-	m := tuiModel{remote: s, snap: mergeLocal(s, locals.snapshot()), locals: locals,
-		localOnly: localOnly, cliLaunch: cliLaunch, now: time.Now(),
-		width: 80, height: 30, section: favoritesSection}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	m := tuiModel{locals: locals, localOnly: localOnly, cliLaunch: cliLaunch, now: time.Now(),
+		width: 80, height: 30, section: favoritesSection, connection: connConnecting}
+	m = m.refreshLocal()
 	if !localOnly {
-		m.skew = time.UnixMilli(m.snap.ServerNowMS).Sub(requestedAt.Add(receivedAt.Sub(requestedAt) / 2))
+		m.updates = liveSnapshots(ctx, defaultLiveTiming)
 	}
 	if id != "" {
 		m = m.newWatch(id)
 	}
+	if len(watchSelector) > 0 {
+		m.resolveWatch = true
+		m.watchSelector = watchSelector[0]
+	}
 	final, err := tea.NewProgram(m).Run()
+	// Stop and join the background transport before any owned-timer cleanup.
+	cancel()
+	if m.updates != nil {
+		for range m.updates {
+		}
+	}
 	if err != nil {
 		return err
 	}
@@ -640,8 +711,9 @@ func runTUIAttached(id string, keepRunning bool) error {
 	})
 }
 
-func runTUIWithID(id string) error { return runTUIConfigured(id, nil, false, false) }
-func runTUI() error                { return runTUIWithID("") }
+func runTUIWithID(id string) error      { return runTUIConfigured(id, nil, false, false) }
+func runTUI() error                     { return runTUIWithID("") }
+func runTUIWatch(selector string) error { return runTUIConfigured("", nil, false, false, selector) }
 func runTUILocal(duration time.Duration, name string, focus bool) error {
 	locals := &localStore{}
 	id := ""

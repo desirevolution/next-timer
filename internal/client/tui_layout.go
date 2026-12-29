@@ -61,6 +61,7 @@ func renderTUI(m tuiModel) string {
 			accentStyle.Render("› ") + m.input + "▌",
 			"",
 			mutedStyle.Render("Beispiel: 10m Kaffee oder !5m Kaffee (lokal)"),
+			mutedStyle.Render(m.connectionLabel()),
 			"Enter · Fokus     Alt+Enter · Übersicht     Esc · Abbrechen",
 		})
 	case confirmStopMode:
@@ -141,7 +142,13 @@ func renderFocus(m tuiModel, width, height int) string {
 			footerText = "Space Pause · Esc/q Ende"
 		}
 	}
-	footer := lipgloss.PlaceHorizontal(width, lipgloss.Center, mutedStyle.Render(footerText))
+	if !m.localOnly && m.connection != connLive {
+		footerText = m.connectionLabel() + " · " + footerText
+	}
+	if m.message != "" {
+		footerText = m.connectionLabel() + " · " + m.message
+	}
+	footer := lipgloss.PlaceHorizontal(width, lipgloss.Center, mutedStyle.Render(shortName(footerText, max(1, width))))
 
 	var body string
 	if !m.doneSince.IsZero() && !m.cliLaunch {
@@ -153,7 +160,7 @@ func renderFocus(m tuiModel, width, height int) string {
 			mutedStyle.Render("Nächster Timer wird übernommen …"),
 		)
 	} else if t := findTimer(m.snap, m.watchID); t != nil && (t.Status == "running" || t.Status == "paused") {
-		rem := remaining(*t, m.serverNow())
+		rem := m.remaining(*t)
 		urgent := t.Status == "running" && rem <= 10*time.Second
 		clockStyle := titleStyle
 		if urgent {
@@ -168,7 +175,10 @@ func renderFocus(m tuiModel, width, height int) string {
 		// Keep the duration muted, without sacrificing space for the clock.
 		maxName := max(6, width-6-lipgloss.Width(suffix))
 		label := titleStyle.Render(shortName(name, maxName)) + mutedStyle.Render(suffix)
-		status := accentStyle.Render("● LÄUFT")
+		status := accentStyle.Render(strings.ToUpper(timerStatus(m, *t)))
+		if m.awaitingConfirmation(*t) {
+			status = warningStyle.Render("Bestätigung ausstehend")
+		}
 		if t.Status == "paused" {
 			status = mutedStyle.Render("Ⅱ PAUSIERT")
 		}
@@ -207,17 +217,29 @@ func displayTimerID(s protocol.Snapshot, id string) string {
 	return id
 }
 
+func connectionStyle(m tuiModel) string {
+	style := accentStyle
+	if !m.localOnly && !m.serverOnline() {
+		style = warningStyle
+	}
+	return style.Render(m.connectionLabel())
+}
+
+func timerStatus(m tuiModel, t protocol.TimerView) string {
+	if m.awaitingConfirmation(t) {
+		return "Bestätigung ausstehend"
+	}
+	if t.Status == "paused" {
+		return "Ⅱ Pausiert"
+	}
+	return "● Läuft"
+}
+
 func renderOverviewCompact(m tuiModel, width, height int) string {
 	usable := max(18, width-2)
 	var sections []string
-	head := titleStyle.Render("nexttimer") + mutedStyle.Render("  ·  ") + accentStyle.Render(func() string {
-		if m.localOnly {
-			return "● Nur Client"
-		}
-		return "● Verbunden"
-	}())
+	head := titleStyle.Render("nexttimer") + mutedStyle.Render("  ·  ") + connectionStyle(m)
 	sections = append(sections, head, borderStyle.Render(strings.Repeat("─", min(usable, 90))))
-	now := m.serverNow()
 	focus := findTimer(m.snap, m.snap.FocusID)
 	if focus == nil {
 		sections = append(sections, mutedStyle.Render("KEIN LAUFENDER TIMER"),
@@ -226,7 +248,7 @@ func renderOverviewCompact(m tuiModel, width, height int) string {
 			sections = append(sections, accentStyle.Render("↻ R · "+shortName(m.snap.LastFinished.Name, max(10, width-26))+" wiederholen"))
 		}
 	} else {
-		rem := remaining(*focus, now)
+		rem := m.remaining(*focus)
 		urgent := focus.Status == "running" && rem <= 10*time.Second
 		s := titleStyle
 		if urgent {
@@ -239,7 +261,7 @@ func renderOverviewCompact(m tuiModel, width, height int) string {
 		clock := s.Render(formatClock(rem))
 		label := mutedStyle.Render("AKTUELL  ·  ") + titleStyle.Render(shortName(focus.Name, max(10, width-20)))
 		sections = append(sections, label,
-			lipgloss.JoinHorizontal(lipgloss.Center, clock, "  "+accentStyle.Render("● Läuft")),
+			lipgloss.JoinHorizontal(lipgloss.Center, clock, "  "+accentStyle.Render(timerStatus(m, *focus))),
 			styledProgress(fraction, min(60, usable), urgent))
 	}
 	sections = append(sections, "", titleStyle.Render("FAVORITEN")+tabIndicator(m.section == favoritesSection))
@@ -311,9 +333,11 @@ func renderOverviewCompact(m tuiModel, width, height int) string {
 		if selected {
 			prefix = "› "
 		}
-		stateLabel := formatClock(remaining(t, now))
+		stateLabel := formatClock(m.remaining(t))
 		if t.Status == "paused" {
 			stateLabel += " · pausiert"
+		} else if m.awaitingConfirmation(t) {
+			stateLabel += " · offen"
 		}
 		name := t.Name
 		if t.Local {
@@ -336,10 +360,10 @@ func renderOverviewCompact(m tuiModel, width, height int) string {
 	if len(sections)+1 > height {
 		sections = sections[:max(0, height-1)]
 	}
-	sections = append(sections, footer)
-	if m.message != "" && len(sections)+1 <= height {
-		sections = append(sections, warningStyle.Render(shortName(m.message, width-3)))
+	if m.message != "" {
+		footer = warningStyle.Render(shortName(m.message, max(1, width-3)))
 	}
+	sections = append(sections, footer)
 	return strings.Join(sections, "\n")
 }
 
@@ -375,12 +399,7 @@ func renderOverviewPanels(m tuiModel, width, height int) string {
 	if m.localOnly {
 		host = "ohne Server / AWTRIX"
 	}
-	header := titleStyle.Render(" nexttimer ") + mutedStyle.Render("  │  ") + accentStyle.Render(func() string {
-		if m.localOnly {
-			return "● Nur Client"
-		}
-		return "● Verbunden"
-	}()) + mutedStyle.Render("    "+host)
+	header := titleStyle.Render(" nexttimer ") + mutedStyle.Render("  │  ") + connectionStyle(m) + mutedStyle.Render("    "+host)
 	footer := mutedStyle.Render(" Tab Panel  │  j/k Auswahl  │  1–9/0 Start  │  Enter Öffnen  │  r Wiederholen  │  n Neu  │  Space Pause  │  x Stop  │  ? Hilfe  │  q Beenden")
 	if width < 112 {
 		footer = mutedStyle.Render(" Tab Wechsel  ·  j/k Auswahl  ·  1–9/0 Start  ·  Enter  ·  r Wiederholen  ·  n Neu  ·  ? Hilfe  ·  q Ende")
@@ -474,12 +493,13 @@ func timersPanelLines(m tuiModel, innerW, innerH int) []string {
 			}
 		}
 	}
-	now := m.serverNow()
 	for i := start; i < len(active) && i < start+maxRows; i++ {
 		t := active[i]
-		clock := formatClock(remaining(t, now))
+		clock := formatClock(m.remaining(t))
 		if t.Status == "paused" {
 			clock = "Ⅱ " + clock
+		} else if m.awaitingConfirmation(t) {
+			clock += " ?"
 		}
 		marker := " "
 		if t.ID == m.snap.FocusID {
@@ -520,7 +540,7 @@ func detailPanelLines(m tuiModel, innerW, innerH int) []string {
 		}
 		return head
 	}
-	rem := remaining(*t, m.serverNow())
+	rem := m.remaining(*t)
 	urgent := t.Status == "running" && rem <= 10*time.Second
 	st := accentStyle
 	if urgent {
@@ -533,6 +553,10 @@ func detailPanelLines(m tuiModel, innerW, innerH int) []string {
 	}
 	if urgent {
 		status = "● LETZTE 10 SEKUNDEN"
+	}
+	if m.awaitingConfirmation(*t) {
+		status = "Bestätigung ausstehend"
+		st = warningStyle
 	}
 	label := t.Name
 	if t.Local {

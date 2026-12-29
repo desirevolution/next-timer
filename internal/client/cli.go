@@ -2,6 +2,7 @@ package client
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -23,6 +24,9 @@ func SetServerURL(raw string) { serverURL = strings.TrimRight(raw, "/") }
 var serverURL = strings.TrimRight(env("TIMER_URL", "http://127.0.0.1:8080"), "/")
 
 func request(method, path string, payload any, out any) error {
+	return requestContext(context.Background(), method, path, payload, out)
+}
+func requestContext(ctx context.Context, method, path string, payload any, out any) error {
 	var body io.Reader
 	if payload != nil {
 		b, err := json.Marshal(payload)
@@ -31,7 +35,7 @@ func request(method, path string, payload any, out any) error {
 		}
 		body = bytes.NewReader(b)
 	}
-	req, err := http.NewRequest(method, serverURL+path, body)
+	req, err := http.NewRequestWithContext(ctx, method, serverURL+path, body)
 	if err != nil {
 		return err
 	}
@@ -59,9 +63,10 @@ func request(method, path string, payload any, out any) error {
 	return nil
 }
 
-func state() (protocol.Snapshot, error) {
+func state() (protocol.Snapshot, error) { return stateContext(context.Background()) }
+func stateContext(ctx context.Context) (protocol.Snapshot, error) {
 	var s protocol.Snapshot
-	err := request("GET", "/api/state", nil, &s)
+	err := requestContext(ctx, "GET", "/api/state", nil, &s)
 	return s, err
 }
 func mainTimer(s protocol.Snapshot, selector string, allowPaused bool) (protocol.TimerView, error) {
@@ -233,15 +238,7 @@ func RunWithClientOptions(args []string, opt Options) error {
 			return err
 		}
 		if !compact && isTerminal() {
-			snap, err := state()
-			if err != nil {
-				return err
-			}
-			chosen, err := mainTimer(snap, selector, false)
-			if err != nil {
-				return err
-			}
-			return runTUIWithID(chosen.ID)
+			return runTUIWatch(selector)
 		}
 		return watch(selector, compact)
 	case "stop-next":
