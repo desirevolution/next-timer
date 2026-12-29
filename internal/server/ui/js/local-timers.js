@@ -36,6 +36,25 @@ export function parseTimerDuration(input) {
   return Math.round(ms);
 }
 
+// A signed adjustment is parsed once; the same millisecond value is used
+// for the preview and both timer engines. Whitespace between units is allowed.
+export function parseAdjustment(input) {
+  const text=String(input??'').trim();
+  if(!/^[+-]\s*(?:\d+(?:\.\d+)?(?:ms|h|m|s)\s*)+$/.test(text))
+    throw Error('Zeitänderung mit + oder - angeben, z. B. +2m30s.');
+  return (text[0]==='-'?-1:1)*parseTimerDuration(text.slice(1).replace(/\s+/g,''));
+}
+export function adjustmentRemaining(duration,remain,delta) {
+  if(!Number.isFinite(delta)||Math.abs(delta)<1000||Math.abs(delta)>MAX_DURATION)
+    throw Error('Dauer muss zwischen 1s und 168h liegen.');
+  const next=remain+delta;
+  if(next<=0)return 0;
+  if(next>MAX_DURATION)throw Error('Maximale Restzeit: 168h.');
+  if(duration+delta>MAX_DURATION||duration+delta<1000)
+    throw Error('Dauer muss zwischen 1s und 168h liegen.');
+  return next;
+}
+
 export class LocalTimers {
   constructor(onChange, onFinish) {
     this.onChange = onChange;
@@ -114,13 +133,11 @@ export class LocalTimers {
     if (action === 'pause' && t.status === 'running') {t.remaining_ms=remain;t.status='paused';}
     else if (action === 'resume' && t.status === 'paused') {t.deadline_ms=now+t.remaining_ms;t.status='running';}
     else if (action === 'adjust' && (t.status === 'running' || t.status === 'paused')) {
-      if (remain+delta <= 0) {t.status='finished';t.remaining_ms=0;t.finished_at_ms=now;
+      const next=adjustmentRemaining(t.duration_ms,remain,delta);
+      if (next === 0) {t.status='finished';t.remaining_ms=0;t.finished_at_ms=now;
         this.save(this.timers.map(x=>x===original?t:x));
         this.completed(t,now);this.onFinish(t);return;}
-      if (remain+delta > MAX_DURATION) throw Error('Maximale Restzeit: 168h.');
-      t.remaining_ms=remain+delta;
-      if(t.duration_ms+delta>MAX_DURATION || t.duration_ms+delta<1000)
-        throw Error('Dauer muss zwischen 1s und 168h liegen.');
+      t.remaining_ms=next;
       t.duration_ms+=delta;
       if (t.status === 'running') t.deadline_ms=now+t.remaining_ms;
     } else throw Error('Aktion für den aktuellen Zustand nicht möglich.');

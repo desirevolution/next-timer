@@ -1,14 +1,14 @@
-import {createStateSync} from './state.js?v=48';
-import {createTimerView} from './timer-view.js?v=48';
-import {createFavoritesView} from './favorites.js?v=48';
-import {initProgressSettings} from './settings.js?v=48';
-import {initShortcuts} from './shortcuts.js?v=48';
-import {RecentTimers} from './recent-timers.js?v=48';
-import {enableFavoriteSorting} from './favorite-sort.js?v=48';
-import {createStandaloneAPI} from './standalone-store.js?v=48';
-import {LocalTimers, durationMilliseconds, formatDurationText} from './local-timers.js?v=48';
-import {parseQuickTimer,parseQuickInput} from './quick-timer.js?v=48';
-import {alertFinished, initBrowserAlarms, getDefaults, saveDefaults, permission, requestNotifications, unlockAudio, playFinishSound} from './alerts.js?v=48';
+import {createStateSync} from './state.js?v=49';
+import {createTimerView} from './timer-view.js?v=49';
+import {createFavoritesView} from './favorites.js?v=49';
+import {initProgressSettings} from './settings.js?v=49';
+import {initShortcuts} from './shortcuts.js?v=49';
+import {RecentTimers} from './recent-timers.js?v=49';
+import {enableFavoriteSorting} from './favorite-sort.js?v=49';
+import {createStandaloneAPI} from './standalone-store.js?v=49';
+import {LocalTimers, durationMilliseconds, formatDurationText, parseAdjustment, adjustmentRemaining} from './local-timers.js?v=49';
+import {parseQuickTimer,parseQuickInput} from './quick-timer.js?v=49';
+import {alertFinished, initBrowserAlarms, getDefaults, saveDefaults, permission, requestNotifications, unlockAudio, playFinishSound} from './alerts.js?v=49';
 
 const $ = id => document.getElementById(id);
 const STANDALONE = document.documentElement.dataset.mode === 'standalone';
@@ -43,6 +43,7 @@ let recentOpen = false, recentIndex = -1, recentDraft = '', recentChoice = null;
 // null means automatic selection (soonest running timer); otherwise pin the
 // explicitly selected timer until it disappears or finishes.
 let manualFocusID = null;
+let adjustment=null;
 
 let savingOrder = false;
 const remaining = t => t.status==='running'?Math.max(0,t.deadline_ms-(Date.now()+(t.local?0:skew))):t.remaining_ms;
@@ -88,7 +89,7 @@ function button(action,label,id,title,extra='') {
 }
 function focusTimer() {
   const pinned=byID.get(manualFocusID);
-  if (pinned && pinned.status!=='finished') return pinned;
+  if (pinned && (pinned.status==='running'||pinned.status==='paused')) return pinned;
   manualFocusID=null;
   // Stable creation order resolves ties. Compare deadlines in browser time.
   let first, deadline=Infinity;
@@ -99,6 +100,14 @@ function focusTimer() {
   }
   return first||active[0];
 }
+function autoFocus(){manualFocusID=null;draw();}
+function toggleFocusMode(){
+  const focus=focusTimer();
+  if(!focus)return;
+  if(manualFocusID)autoFocus();
+  else{manualFocusID=focus.id;draw();}
+}
+$('focus-mode').addEventListener('click',toggleFocusMode);
 function selectTimer(offset) {
   const timers=active;
   if(!timers.length) return;
@@ -130,10 +139,11 @@ const view=createTimerView({$,L,STANDALONE,esc,fmt,durationLabel,button,remainin
 function refreshTime(focus=focusTimer()){
   progressScheduler.update(current.timers||[],skew,serverAudioReady);
   view.updateClock(focus,byID);
+  updateAdjustment();
 }
 function draw(){
   const focus=focusTimer();
-  view.drawFocus(focus,active,focus?null:lastCompletedTimer());
+  view.drawFocus(focus,active,focus?null:lastCompletedTimer(),!!manualFocusID);
   view.drawOthers(active,focus);
   refreshTime(focus);
   drawFavorites();
@@ -163,15 +173,76 @@ async function moveGroup(name, delta) {
   finally {savingOrder=false;}
 }
 async function timerControl(id, action, deltaText) {
+  const delta=action==='adjust'?(typeof deltaText==='number'?deltaText:parseAdjustment(deltaText||'+1m')):0;
   if(id.startsWith('local-')) {
-    let delta=0;
-    if(action==='adjust') delta=(deltaText==='-1m'?-1:1)*60000;
     localTimers.control(id,action,delta);
     return;
   }
-  if(action==='adjust') return mutate('/timers/'+encodeURIComponent(id)+'/adjust','POST',{delta:deltaText||'+1m'});
+  if(action==='adjust') {
+    const normalized=(delta<0?'-':'+')+formatDurationText(Math.abs(delta));
+    return mutate('/timers/'+encodeURIComponent(id)+'/adjust','POST',{delta:normalized});
+  }
   return mutate('/timers/'+encodeURIComponent(id)+'/'+action,'POST');
 }
+function activeTimer(id){return active.find(t=>t.id===id);}
+function setText(element,value){if(element.textContent!==value)element.textContent=value;}
+function updateAdjustment(){
+  if(!adjustment||!$('adjust-dialog').open)return null;
+  const timer=activeTimer(adjustment.id), input=$('adjust-input');
+  let error=adjustment.error||'', next=null, delta=null;
+  const left=timer?remaining(timer):0;
+  if(!timer||(timer.status==='running'&&left<=0))error=L('Timer ist nicht mehr aktiv.');
+  else if(input.value.trim()){
+    try{
+      delta=parseAdjustment(input.value);
+      next=adjustmentRemaining(timer.duration_ms,left,delta);
+    }catch(e){error=L(e.message);}
+  }
+  setText($('adjust-current'),timer?fmt(left):'--:--');
+  setText($('adjust-preview'),next===null?'--:--':fmt(next));
+  $('adjust-finish').hidden=next!==0;
+  setText($('adjust-error'),error);
+  if(error)input.setAttribute('aria-invalid','true');else input.removeAttribute('aria-invalid');
+  $('adjust-submit').disabled=next===null||!!error||adjustment.pending;
+  for(const btn of $('adjust-dialog').querySelectorAll('[data-adjust-delta]'))
+    btn.setAttribute('aria-pressed',String(input.value.trim()===btn.dataset.adjustDelta));
+  return next===null||error?null:delta;
+}
+function openAdjustment(id){
+  const timer=activeTimer(id);
+  if(!timer){message('Timer ist nicht mehr aktiv.',true);return;}
+  adjustment={id,pending:false,error:''};
+  $('adjust-name').textContent=timer.name;
+  $('adjust-input').value='';
+  $('adjust-dialog').showModal();
+  updateAdjustment();
+  $('adjust-dialog').querySelector('[data-adjust-delta]').focus();
+}
+$('adjust-input').addEventListener('input',()=>{
+  if(adjustment)adjustment.error='';
+  updateAdjustment();
+});
+for(const btn of $('adjust-dialog').querySelectorAll('[data-adjust-delta]'))btn.addEventListener('click',()=>{
+  $('adjust-input').value=btn.dataset.adjustDelta;
+  $('adjust-input').dispatchEvent(new Event('input',{bubbles:true}));
+});
+$('adjust-dialog').addEventListener('close',()=>{if(!$('adjust-dialog').open)adjustment=null;});
+$('adjust-form').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const session=adjustment;
+  if(!session||session.pending)return;
+  const delta=updateAdjustment();
+  if(delta===null)return;
+  session.pending=true;updateAdjustment();
+  try{
+    await timerControl(session.id,'adjust',delta);
+    if(adjustment===session)$('adjust-dialog').close();
+    message();
+  }catch(e){
+    if(adjustment===session){session.error=L(e.message);session.pending=false;updateAdjustment();}
+    else message(e.message,true);
+  }
+});
 function profileForm(prefix,alarm=null) {
   const defaults=getDefaults();
   const custom=alarm!==null && alarm!==undefined;
@@ -528,9 +599,8 @@ function confirmStop(id) {
     run:()=>perform(()=>timerControl(id,'stop'))});
 }
 initShortcuts({quickInput,quickError,isRecentOpen:()=>recentOpen,closeRecent,resetRecentSelection,
-  focusQuickInput,focusTimer,selectTimer,lastCompletedTimer,repeat:()=>perform(repeatLast),confirmStop,
+  focusQuickInput,focusTimer,selectTimer,autoFocus,closeTimerMenu:()=>view.closeMenu(true),lastCompletedTimer,repeat:()=>perform(repeatLast),confirmStop,
   toggle(timer){
-    manualFocusID=timer.id;
     perform(()=>timerControl(timer.id,timer.status==='paused'?'resume':'pause'));
   }
 });
@@ -545,6 +615,8 @@ document.addEventListener('click',e=>{
   const button=e.target.closest('button[data-action]');
   if(!button)return;
   const {action,id}=button.dataset;
+  if(button.closest('.timer-menu'))view.closeMenu(true);
+  if(action==='change-time'){openAdjustment(id);return;}
   if(action==='repeat-last') {perform(()=>repeatLast()).then(ok=>{if(ok && document.activeElement===button)button.blur();});return;}
   if(action==='show-timer') {manualFocusID=id;draw();return;}
   if(action==='group-up'||action==='group-down'){moveGroup(button.dataset.group,action==='group-up'?-1:1);return;}
@@ -573,9 +645,6 @@ document.addEventListener('click',e=>{
     return;
   }
   if(action==='stop') {confirmStop(id);return;}
-  if(action==='pause'||action==='resume') {
-    if(focusTimer()?.id===id) manualFocusID=id;
-  }
   if(action==='adjust'){
     const delta=button.dataset.delta||'+1m';
     perform(()=>timerControl(id,'adjust',delta));return;

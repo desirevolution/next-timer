@@ -1,5 +1,5 @@
 export function initShortcuts({quickInput,quickError,isRecentOpen,closeRecent,resetRecentSelection,
-  focusQuickInput,focusTimer,selectTimer,lastCompletedTimer,repeat,toggle,confirmStop}) {
+  focusQuickInput,focusTimer,selectTimer,autoFocus,closeTimerMenu,lastCompletedTimer,repeat,toggle,confirmStop}) {
   // Esc works across the main screen, including buttons, favorites and the
   // advanced timer options. Open dialogs retain native Escape-to-close.
   document.addEventListener('keydown',event=>{
@@ -7,6 +7,7 @@ export function initShortcuts({quickInput,quickError,isRecentOpen,closeRecent,re
        event.altKey || event.ctrlKey || event.metaKey || document.querySelector('dialog[open]')) return;
     if(event.key==='Escape') {
       event.preventDefault();
+      if(closeTimerMenu())return;
       if(isRecentOpen()){closeRecent();return;}
       if(event.target===quickInput && (quickInput.value || quickError.textContent)) {
         resetRecentSelection();
@@ -22,6 +23,7 @@ export function initShortcuts({quickInput,quickError,isRecentOpen,closeRecent,re
     }
     // Keep native caret / range / selector navigation intact. Elsewhere the
     // left/right arrows cycle the displayed timer without a special focus mode.
+    if(event.target.closest('.timer-menu[open]'))return;
     if(event.target.closest('input,textarea,select,[contenteditable="true"],[role="slider"],[role="spinbutton"],[role="radiogroup"],[role="listbox"],[role="tablist"]'))return;
     if(event.key==='ArrowLeft' || event.key==='ArrowRight') {
       if(!focusTimer())return;
@@ -30,7 +32,8 @@ export function initShortcuts({quickInput,quickError,isRecentOpen,closeRecent,re
       return;
     }
     const key=event.key.toLowerCase();
-    if(key==='n') {event.preventDefault();focusQuickInput(true);}
+    if(key==='a' && focusTimer()) {event.preventDefault();autoFocus();}
+    else if(key==='n') {event.preventDefault();focusQuickInput(true);}
     else if(event.key==='?' || (event.code==='Slash' && event.shiftKey)) {event.preventDefault();document.getElementById('shortcuts-dialog').showModal();}
     else if(key==='r' && lastCompletedTimer()) {
       event.preventDefault();repeat();

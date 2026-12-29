@@ -1,8 +1,32 @@
 export function createTimerView({$,L,STANDALONE,esc,fmt,durationLabel,button,remaining,icon}) {
   let previousOtherCount=0, renderedTimerKey='';
-  function drawFocus(focus,timers,last){
-    // The timer display is informational, never a focusable control.
-    // Its navigation and action buttons remain individually focusable.
+  const list=$('timers'), section=$('others-section');
+  function closeMenu(restore=false){
+    const open=list.querySelector('.timer-menu[open]');
+    if(!open)return false;
+    open.open=false;
+    if(restore)open.querySelector('summary').focus();
+    return true;
+  }
+  // Native details supplies the disclosure semantics and Tab navigation.
+  // Only one menu can be open; Escape is handled before global shortcuts.
+  list.addEventListener('toggle',event=>{
+    if(event.target.matches('.timer-menu[open]'))
+      for(const menu of list.querySelectorAll('.timer-menu[open]'))
+        if(menu!==event.target)menu.open=false;
+  },true);
+  document.addEventListener('pointerdown',event=>{
+    if(!event.target.closest('.timer-menu'))closeMenu();
+  });
+  section.addEventListener('toggle',()=>{if(!section.open)closeMenu();});
+  function drawFocus(focus,timers,last,pinned){
+    const mode=$('focus-mode');
+    mode.setAttribute('aria-pressed',String(pinned));
+    mode.querySelector('use').setAttribute('href',pinned?'#icon-pin':'#icon-unpin');
+    mode.setAttribute('aria-label',pinned?'Automatische Timerauswahl aktivieren':'Haupttimer fixieren');
+    mode.title=pinned?'Automatische Timerauswahl aktivieren (A)':'Haupttimer fixieren';
+    $('focus-mode-label').textContent=pinned?'Fixiert':'Auto';
+    $('hero-time').dataset.id=focus?.id||'';
     $('head-status').textContent=focus?(focus.status==='paused'?'Pausiert':focus.local&&!STANDALONE?'Lokal · läuft':'Läuft'):'Bereit';
     const index=focus?timers.findIndex(t=>t.id===focus.id):-1;
     $('focus-position').textContent=focus?`${index+1} von ${timers.length}`:'';
@@ -31,6 +55,8 @@ export function createTimerView({$,L,STANDALONE,esc,fmt,durationLabel,button,rem
       $('hero-time').textContent=label;
       $('hero-time').toggleAttribute('data-long',label.length>5);
     }
+    const clockName=L('{time} · Zeit ändern',{time:label});
+    if($('hero-time').getAttribute('aria-label')!==clockName)$('hero-time').setAttribute('aria-label',clockName);
     const percent=focus?.duration_ms>0?Math.round(100*Math.max(0,Math.min(1,1-ms/focus.duration_ms))):0;
     if($('hero-progress').getAttribute('aria-valuenow')!==String(percent)){
       $('hero-bar').style.width=percent+'%';
@@ -48,13 +74,49 @@ export function createTimerView({$,L,STANDALONE,esc,fmt,durationLabel,button,rem
     // Finished timers are announced by the completion banner, not moved to the active list.
     const timers=active.filter(t=>t!==focus);
     $('timer-count').textContent=timers.length;
+    section.hidden=timers.length===0;
     if (timers.length === 0) $('others-section').open = false;
     else if (previousOtherCount === 0) $('others-section').open = true;
     previousOtherCount = timers.length;
     const key=JSON.stringify(timers.map(t=>[t.id,t.name,t.local,t.status]));
     if(key===renderedTimerKey)return;
     renderedTimerKey=key;
-    $('timers').innerHTML=timers.length?timers.map(t=>`<div class="timer-row"><button type="button" class="timer-show" data-action="show-timer" data-id="${esc(t.id)}" title="Diesen Timer groß anzeigen"><strong data-i18n-ignore>${esc(t.name)}</strong><span class="timer-meta">${t.local&&!STANDALONE?'Nur in diesem Browser · ':''}${t.status==='paused'?'Pausiert':'Läuft'} · Anzeigen</span></button><div class="timer-right"><span class="remaining" data-time="${esc(t.id)}">${fmt(remaining(t))}</span>${t.status==='running'?button('pause',icon('pause'),t.id,'Pausieren'):t.status==='paused'?button('resume',icon('play'),t.id,'Fortsetzen'):''}${t.status!=='finished'?button('adjust','+1m',t.id,'Eine Minute hinzufügen'):''}${button('save-as-favorite',icon('star'),t.id,'Als Favorit speichern','timer-favorite-icon')}${button('stop',icon('x'),t.id,'Timer beenden','danger')}</div></div>`).join(''):'<p class="empty">Keine weiteren Timer.</p>';
+    const previous=list.querySelector('.timer-menu[open]');
+    const openID=previous?.dataset.id;
+    const focused=document.activeElement;
+    const focusedRow=focused?.closest('.timer-row');
+    const focusedID=focusedRow?.dataset.id;
+    const focusedAction=focused?.dataset.action;
+    const wasSummary=focused?.matches('.timer-menu > summary');
+    list.innerHTML=timers.map(t=>`<div class="timer-row" data-id="${esc(t.id)}">
+      <button type="button" class="timer-show" data-action="show-timer" data-id="${esc(t.id)}" title="Diesen Timer groß anzeigen">
+        <span class="timer-row-name"><strong data-i18n-ignore>${esc(t.name)}</strong><span class="timer-meta">${t.local&&!STANDALONE?'Nur in diesem Browser · ':''}${t.status==='paused'?'Pausiert':'Läuft'}</span></span>
+        <span class="remaining" data-time="${esc(t.id)}">${fmt(remaining(t))}</span>
+      </button>
+      <div class="timer-right">${t.status==='running'?button('pause',icon('pause'),t.id,'Pausieren'):button('resume',icon('play'),t.id,'Fortsetzen')}
+        ${button('stop',icon('x'),t.id,'Timer beenden','danger')}
+        <details class="timer-menu" data-id="${esc(t.id)}">
+          <summary aria-label="${esc(L('Weitere Aktionen für {name}',{name:t.name}))}" title="Weitere Timeraktionen">${icon('more')}</summary>
+          <div class="timer-menu-actions">
+            ${button('adjust',icon('plus')+'<span>1 Min.</span>',t.id,'Eine Minute hinzufügen')}
+            <button type="button" data-action="adjust" data-delta="-1m" data-id="${esc(t.id)}" aria-label="Eine Minute abziehen">${icon('minus')}<span>1 Min.</span></button>
+            ${button('save-as-favorite',icon('star')+'<span>Als Favorit speichern</span>',t.id,'Als Favorit speichern')}
+          </div>
+        </details>
+      </div>
+    </div>`).join('');
+    const rowFor=id=>[...list.querySelectorAll('.timer-row')].find(row=>row.dataset.id===id);
+    if(openID&&section.open){
+      const menu=rowFor(openID)?.querySelector('.timer-menu');
+      if(menu)menu.open=true;
+    }
+    if(focusedID && section.open){
+      const row=rowFor(focusedID);
+      const replacement=wasSummary?row?.querySelector('.timer-menu > summary'):
+        [...(row?.querySelectorAll('button[data-action]')||[])].find(el=>
+          el.dataset.action===focusedAction&&el.dataset.delta===focused.dataset.delta);
+      (replacement||row?.querySelector('.timer-show')||$('hero-time')).focus({preventScroll:true});
+    }
   }
-  return {drawFocus,drawOthers,updateClock};
+  return {drawFocus,drawOthers,updateClock,closeMenu};
 }

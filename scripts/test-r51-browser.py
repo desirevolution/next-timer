@@ -50,7 +50,7 @@ with sync_playwright() as pw:
         page.locator('#open-settings').click()
         if width<=600:
             assert page.locator('.mobile-app-details').is_visible()
-            assert 'dev-v48' in page.locator('.mobile-app-details').inner_text()
+            assert 'dev-v49' in page.locator('.mobile-app-details').inner_text()
             page.locator('#settings-shortcuts').click()
             assert page.locator('#shortcuts-dialog').is_visible()
             page.keyboard.press('Escape')

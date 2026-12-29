@@ -77,12 +77,13 @@ with sync_playwright() as pw:
         page.locator('#quick-input').press('Enter')
         page.wait_for_function("document.querySelector('#timer-count').textContent==='1'")
         assert page.locator('#others-section').evaluate('el=>el.open')
+        page.locator('.timer-menu > summary').last.click()
         page.locator('[data-action="save-as-favorite"]').last.click()
         assert page.locator('#favorite-dialog').evaluate('el=>el.open')
         assert page.locator('#edit-name').input_value()=='Nudeln'
         assert page.locator('#edit-duration').input_value()=='7m'
         page.locator('#edit-cancel').click()
-        page.locator('#others-section summary').click()
+        page.locator('#others-section > summary').click()
         assert not page.locator('#others-section').evaluate('el=>el.open')
         page.wait_for_timeout(350)
         assert not page.locator('#others-section').evaluate('el=>el.open')
