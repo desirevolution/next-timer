@@ -176,31 +176,34 @@ func repeatCmd(locals *localStore, localOnly bool) tea.Cmd {
 	}
 }
 
-func createCmd(input string, locals *localStore, localOnly, overview bool) tea.Cmd {
-	return func() tea.Msg {
-		input = strings.TrimSpace(input)
-		forceLocal := localOnly || strings.HasPrefix(input, "!")
-		if strings.HasPrefix(input, "!") {
-			input = strings.TrimSpace(strings.TrimPrefix(input, "!"))
+func createCmd(input string, templates []protocol.Template, locals *localStore, localOnly, overview bool) tea.Cmd {
+	input = strings.TrimSpace(input)
+	forceLocal := localOnly || strings.HasPrefix(input, "!")
+	input = strings.TrimSpace(strings.TrimPrefix(input, "!"))
+	parsed, err := protocol.ParseQuickInput(input)
+	if err != nil {
+		return func() tea.Msg { return actionMsg{err: err} }
+	}
+	if parsed.Shortcut != "" {
+		if forceLocal {
+			return func() tea.Msg { return actionMsg{err: errors.New("Lokale Eingabe benötigt eine explizite Dauer")} }
 		}
-		fields := strings.Fields(input)
-		if len(fields) == 0 {
-			return actionMsg{err: errors.New("Dauer eingeben (z. B. 10m Kaffee)")}
-		}
-		d, err := parseDuration(fields[0])
+		favorite, err := favoriteBySelector(templates, "#"+parsed.Shortcut)
 		if err != nil {
-			return actionMsg{err: err}
+			return func() tea.Msg { return actionMsg{err: err} }
 		}
-		name := strings.Join(fields[1:], " ")
+		return startFavoriteCmd(*favorite, locals, false, overview)
+	}
+	return func() tea.Msg {
 		if forceLocal {
 			if locals == nil {
 				return actionMsg{err: errors.New("lokale Timer nicht verfügbar")}
 			}
-			t := locals.create(d, name)
+			t := locals.create(parsed.Duration, parsed.Name)
 			return actionMsg{info: "Lokaler Timer gestartet", started: &t, stayInOverview: overview}
 		}
 		var t protocol.TimerView
-		err = request("POST", "/api/timers", map[string]string{"duration": d.String(), "name": name}, &t)
+		err := request("POST", "/api/timers", map[string]string{"duration": parsed.Duration.String(), "name": parsed.Name}, &t)
 		return actionMsg{err: err, info: "Timer gestartet", started: &t, stayInOverview: overview}
 	}
 }
@@ -392,6 +395,12 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, func() tea.Msg { return fetchSnapshotFor(m.localOnly) }
 	case tea.KeyPressMsg:
 		key := x.String()
+		// String() prefers printable Text even when Alt/Ctrl is pressed.
+		// Match modified commands by keystroke; the new-timer editor still
+		// appends Text for ordinary input (including AltGr characters).
+		if x.Key().Mod&(tea.ModAlt|tea.ModCtrl) != 0 {
+			key = x.Keystroke()
+		}
 		if key == "ctrl+c" {
 			return m, tea.Quit
 		}
@@ -419,7 +428,7 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			case "enter", "alt+enter":
 				entry := m.input
 				m.mode, m.input = overviewMode, ""
-				return m, createCmd(entry, m.locals, m.localOnly, key == "alt+enter")
+				return m, createCmd(entry, m.snap.Templates, m.locals, m.localOnly, key == "alt+enter")
 			case "backspace":
 				if len(m.input) > 0 {
 					_, n := utf8.DecodeLastRuneInString(m.input)
@@ -505,14 +514,16 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			stay = true
 		}
 		if len(shortcut) == 1 && shortcut[0] >= '0' && shortcut[0] <= '9' {
-			index := int(shortcut[0] - '1')
-			if shortcut == "0" {
-				index = 9
+			if m.localOnly {
+				m.message = "Keine Serverfavoriten im lokalen Modus"
+				return m, nil
 			}
-			if index >= 0 && index < len(m.snap.Templates) {
-				return m, startFavoriteCmd(m.snap.Templates[index], m.locals, m.localOnly, stay)
+			favorite, err := favoriteBySelector(m.snap.Templates, "#"+shortcut)
+			if err != nil {
+				m.message = err.Error()
+				return m, nil
 			}
-			return m, nil
+			return m, startFavoriteCmd(*favorite, m.locals, false, stay)
 		}
 		switch key {
 		case "tab":

@@ -51,14 +51,7 @@ func validateBrowserAlarm(a *protocol.BrowserAlarm) error {
 	return nil
 }
 
-func parseDuration(input string) (time.Duration, error) {
-	input = strings.TrimSpace(input)
-	d, err := time.ParseDuration(input)
-	if err != nil || d < time.Second || d > 7*24*time.Hour {
-		return 0, errors.New("Dauer muss zwischen 1s und 168h liegen (z.B. 10m, 1h30m)")
-	}
-	return d, nil
-}
+func parseDuration(input string) (time.Duration, error) { return protocol.ParseDuration(input) }
 
 func (t *Timer) view(now time.Time) TimerView {
 	remain := t.Remaining

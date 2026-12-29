@@ -3,19 +3,23 @@ package client
 import (
 	"errors"
 	"github.com/desirevolution/next-timer/internal/protocol"
-	"strconv"
 	"strings"
 )
 
-// favoriteBySelector resolves IDs and #positions directly. A name is only
-// accepted when it uniquely identifies one template across all groups.
+// favoriteBySelector resolves configured shortcuts, exact IDs and unique names.
+// The template's position in the snapshot is never a selector.
 func favoriteBySelector(templates []protocol.Template, selector string) (*protocol.Template, error) {
 	if strings.HasPrefix(selector, "#") {
-		index, err := strconv.Atoi(strings.TrimPrefix(selector, "#"))
-		if err != nil || index < 1 || index > len(templates) {
-			return nil, errors.New("ungültige Favoritenposition")
+		parsed, err := protocol.ParseQuickInput(selector)
+		if err != nil {
+			return nil, err
 		}
-		return &templates[index-1], nil
+		for i := range templates {
+			if templates[i].Shortcut == parsed.Shortcut {
+				return &templates[i], nil
+			}
+		}
+		return nil, errors.New("Kein Favorit für " + selector + " zugewiesen")
 	}
 	for i := range templates {
 		if templates[i].ID == selector {
@@ -26,7 +30,7 @@ func favoriteBySelector(templates []protocol.Template, selector string) (*protoc
 	for i := range templates {
 		if strings.EqualFold(templates[i].Name, selector) {
 			if match != nil {
-				return nil, errors.New("Favoritenname ist mehrdeutig; bitte #Nummer oder ID verwenden (siehe nexttimer favorites)")
+				return nil, errors.New("Favoritenname ist mehrdeutig; bitte vollständige ID oder zugewiesene #Nummer verwenden (siehe nexttimer favorites)")
 			}
 			match = &templates[i]
 		}

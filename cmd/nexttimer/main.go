@@ -35,7 +35,7 @@ func run(args []string) error {
 	detach := flags.Bool("detach", false, "Server-Timer starten und CLI sofort beenden")
 	keepRunning := flags.Bool("keep-running", false, "CLI-gestarteten Timer beim Verlassen des Clients weiterlaufen lassen")
 	local := flags.Bool("local", false, "Timer nur in diesem CLI/TUI-Prozess (ohne Server)")
-	if err := flags.Parse(args); err != nil {
+	if err := flags.Parse(commandArgs(args)); err != nil {
 		return err
 	}
 	client.SetServerURL(*url)
@@ -81,4 +81,25 @@ func run(args []string) error {
 		}
 	}
 	return client.RunWithClientOptions(commands, client.Options{Detach: *detach, Local: *local, KeepRunning: *keepRunning})
+}
+
+// The standard flag parser treats -2m as an option until the first command.
+// Insert its end-of-options marker only at a signed numeric command, while
+// leaving unknown options, URL values and already-separated arguments intact.
+func commandArgs(args []string) []string {
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		switch {
+		case arg == "--":
+			return args
+		case arg == "--url" || arg == "-url":
+			i++
+		case len(arg) > 1 && arg[0] == '-' && ((arg[1] >= '0' && arg[1] <= '9') || arg[1] == '.'):
+			out := append([]string{}, args[:i]...)
+			return append(append(out, "--"), args[i:]...)
+		case !strings.HasPrefix(arg, "-") || arg == "-":
+			return args
+		}
+	}
+	return args
 }

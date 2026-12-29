@@ -19,7 +19,7 @@ func sampleTUI() tuiModel {
 				{ID: "2", Name: "Kaffee", Status: "running", DeadlineMS: now.Add(5 * time.Minute).UnixMilli(), DurationMS: 300000},
 				{ID: "5", Name: "Workshop", Status: "running", DeadlineMS: now.Add(20 * time.Minute).UnixMilli(), DurationMS: 1200000},
 			},
-			Templates: []protocol.Template{{ID: "fav", Name: "Kaffee", Duration: "5m"}, {ID: "fav2", Name: "Arbeit", Duration: "25m"}},
+			Templates: []protocol.Template{{ID: "fav", Shortcut: "1", Name: "Kaffee", Duration: "5m"}, {ID: "fav2", Shortcut: "0", Name: "Arbeit", Duration: "25m"}},
 		},
 	}
 }

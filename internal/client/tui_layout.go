@@ -41,7 +41,7 @@ func renderTUI(m tuiModel) string {
 			"n, !5m Kaffee     Lokalen Client-Timer starten",
 			"Alt+Enter         Starten und Übersicht behalten",
 			"Alt+1–9 / Alt+0   Favorit starten, Übersicht behalten",
-			"1–9 / 0           Favorit starten + Fokus",
+			"1–9 / 0           Zugewiesenen Favoriten starten + Fokus",
 			"Tab               Bereich wechseln",
 			"↑/↓ oder j/k      Eintrag auswählen",
 			"Enter             Starten / Ansehen",
@@ -264,11 +264,9 @@ func renderOverviewCompact(m tuiModel, width, height int) string {
 					break
 				}
 				t := m.snap.Templates[i+j]
-				hotkey := "·"
-				if i+j < 9 {
-					hotkey = fmt.Sprint(i + j + 1)
-				} else if i+j == 9 {
-					hotkey = "0"
+				hotkey := t.Shortcut
+				if hotkey == "" {
+					hotkey = "·"
 				}
 				label := shortName(t.Name, max(4, cellWidth-14))
 				if t.BrowserOnly {
@@ -330,9 +328,9 @@ func renderOverviewCompact(m tuiModel, width, height int) string {
 		}
 		sections = append(sections, row)
 	}
-	footer := mutedStyle.Render("1–9 Start · r Wiederholen · n Neu · Tab Bereich · ↑↓ Auswahl · Enter · ? Hilfe · q Ende")
+	footer := mutedStyle.Render("1–9/0 Start · r Wiederholen · n Neu · Tab Bereich · ↑↓ Auswahl · Enter · ? Hilfe · q Ende")
 	if width < 72 {
-		footer = mutedStyle.Render("1–9 Start · r Wiederholen · n Neu · Tab Wechsel · ? Hilfe · q Ende")
+		footer = mutedStyle.Render("1–9/0 Start · r Wiederholen · n Neu · Tab Wechsel · ? Hilfe · q Ende")
 	}
 	// Keep footer visible on short terminals. Prioritize the timer and favorites.
 	if len(sections)+1 > height {
@@ -383,9 +381,9 @@ func renderOverviewPanels(m tuiModel, width, height int) string {
 		}
 		return "● Verbunden"
 	}()) + mutedStyle.Render("    "+host)
-	footer := mutedStyle.Render(" Tab Panel  │  j/k Auswahl  │  1–9 Start  │  Enter Öffnen  │  r Wiederholen  │  n Neu  │  Space Pause  │  x Stop  │  ? Hilfe  │  q Beenden")
+	footer := mutedStyle.Render(" Tab Panel  │  j/k Auswahl  │  1–9/0 Start  │  Enter Öffnen  │  r Wiederholen  │  n Neu  │  Space Pause  │  x Stop  │  ? Hilfe  │  q Beenden")
 	if width < 112 {
-		footer = mutedStyle.Render(" Tab Wechsel  ·  j/k Auswahl  ·  1–9 Start  ·  Enter  ·  r Wiederholen  ·  n Neu  ·  ? Hilfe  ·  q Ende")
+		footer = mutedStyle.Render(" Tab Wechsel  ·  j/k Auswahl  ·  1–9/0 Start  ·  Enter  ·  r Wiederholen  ·  n Neu  ·  ? Hilfe  ·  q Ende")
 	}
 	if m.message != "" {
 		footer = warningStyle.Render(shortName(m.message, width-4))
@@ -435,11 +433,9 @@ func favoritesPanelLines(m tuiModel, innerW, innerH int) []string {
 	}
 	for i := start; i < count && i < start+maxRows; i++ {
 		t := m.snap.Templates[i]
-		num := " "
-		if i < 9 {
-			num = fmt.Sprint(i + 1)
-		} else if i == 9 {
-			num = "0"
+		num := t.Shortcut
+		if num == "" {
+			num = " "
 		}
 		name := t.Name
 		maxName := max(5, innerW-len(t.Duration)-9)
@@ -514,7 +510,7 @@ func detailPanelLines(m tuiModel, innerW, innerH int) []string {
 		t = findTimer(m.snap, m.snap.FocusID)
 	}
 	if t == nil {
-		head = append(head, "", mutedStyle.Render("Kein laufender Timer"), "", accentStyle.Render("Neuen Timer starten: n"), mutedStyle.Render("Favorit starten: 1–9 / Enter"))
+		head = append(head, "", mutedStyle.Render("Kein laufender Timer"), "", accentStyle.Render("Neuen Timer starten: n"), mutedStyle.Render("Favorit starten: 1–9/0 / Enter"))
 		if m.snap.LastFinished != nil {
 			head = append(head, "", mutedStyle.Render("ZULETZT BEENDET"), titleStyle.Render(shortName(m.snap.LastFinished.Name, innerW-2)), accentStyle.Render("r · Wiederholen ("+m.snap.LastFinished.Duration+")"))
 		}

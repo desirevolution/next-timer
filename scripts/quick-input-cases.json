@@ -30,5 +30,11 @@
   {"input":"!Kaffee", "error":true},
   {"input":"1m ", "kind":"timer", "duration_ms":60000, "name":""},
   {"input":"2m3s", "kind":"timer", "duration_ms":123000, "name":""},
-  {"input":"1m Wetter ☀️", "kind":"timer", "duration_ms":60000, "name":"Wetter ☀️"}
+  {"input":"1m Wetter ☀️", "kind":"timer", "duration_ms":60000, "name":"Wetter ☀️"},
+  {"input":"1h 30m Workshop","kind":"timer","duration_ms":5400000,"name":"Workshop"},
+  {"input":"168h","kind":"timer","duration_ms":604800000,"name":""},
+  {"input":"168h 1s","error":true},
+  {"input":"1s ääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääää","kind":"timer","duration_ms":1000,"name":"ääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääää"},
+  {"input":"1s äääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääää","error":true},
+  {"input":"#00","error":true}
 ]

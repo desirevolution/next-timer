@@ -27,6 +27,9 @@ func watchArgs(args []string) (string, bool, error) {
 			if strings.HasPrefix(arg, "-") || selector != "" {
 				return "", false, errors.New("Syntax: timer watch [--compact] [ID oder Name]")
 			}
+			if strings.HasPrefix(arg, "#") {
+				return "", false, errors.New("Timer über ID oder Namen auswählen, nicht über #Nummer")
+			}
 			selector = arg
 		}
 	}

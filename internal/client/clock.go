@@ -1,11 +1,10 @@
 package client
 
 import (
-	"errors"
 	"fmt"
+	"github.com/desirevolution/next-timer/internal/protocol"
 	"math"
 	"os"
-	"strings"
 	"time"
 )
 
@@ -15,13 +14,7 @@ func env(key, fallback string) string {
 	}
 	return fallback
 }
-func parseDuration(input string) (time.Duration, error) {
-	d, err := time.ParseDuration(strings.TrimSpace(input))
-	if err != nil || d < time.Second || d > 7*24*time.Hour {
-		return 0, errors.New("Dauer muss zwischen 1s und 168h liegen (z.B. 10m, 1h30m)")
-	}
-	return d, nil
-}
+func parseDuration(input string) (time.Duration, error) { return protocol.ParseDuration(input) }
 func formatClock(d time.Duration) string {
 	if d < 0 {
 		d = 0

@@ -110,6 +110,13 @@ Download `nexttimer` from [GitHub Releases](https://github.com/desirevolution/ne
 nexttimer                         # Interactive TUI
 nexttimer 10m "Coffee"            # Start with full-screen timer
 nexttimer start "Pomodoro"        # Start a saved favorite
+nexttimer 1h 30m Workshop         # Multi-part duration
+nexttimer --detach '#3'           # Start assigned shortcut
+nexttimer start '#0'              # Start assigned shortcut with full-screen timer
+nexttimer -2m a7k3                # Subtract from a timer by unique ID prefix
+nexttimer add -2m a7k3            # Equivalent explicit adjustment
+nexttimer --detach repeat         # Repeat the last completed or stopped server timer
+nexttimer stop-next               # Atomically stop the next running server timer
 nexttimer ls                      # List timers
 nexttimer watch                   # Watch the next server timer
 nexttimer --detach 10m "Coffee"   # Start on server and exit
@@ -117,11 +124,13 @@ nexttimer --keep-running 10m      # Keep running after leaving the TUI
 nexttimer --local 5m "Break"      # Client-only timer
 ```
 
-Direct CLI full-screen timers stop on exit unless `--keep-running` is set; `--detach` doesn't open the TUI. Press `r` in the TUI to repeat the last completed timer (server-wide or current local session).
+The CLI, TUI new-timer input and REST quick input share the same duration/name syntax: h, m, s and ms, optional decimal values with a leading digit, optional name up to 80 Unicode characters, and 1s–168h bounds. Use quotes around a complete shortcut argument in a shell. Number keys (including 0) in the TUI and `#1`–`#0` in the input refer only to explicitly assigned favorite shortcuts, never the displayed row. Unassigned favorites remain accessible by selection, exact ID or unique name. The TUI's Alt+number and Alt+Enter keep the overview open.
+
+Direct CLI full-screen timers (including `repeat`) stop on exit unless `--keep-running` is set; `--detach` doesn't open the TUI. Press `r` in the TUI to repeat the last completed timer (server-wide or current local session).
 
 ### Timer IDs and local mode
 
-Server timer IDs are opaque random strings (16 lowercase Base32 characters). A short unique ID prefix can be used in the CLI; scripts should use the full ID returned by the API. IDs are no longer sequential. Favorite IDs and persisted files are unchanged.
+Server timer IDs are opaque random strings (16 lowercase Base32 characters). A short unique ID prefix can be used in the CLI; scripts should use the full ID returned by the API. IDs are no longer sequential. Timer selectors accept full IDs, unique ID prefixes or unique names; `#1` is not a timer selector and a naked digit is never a row index. Delete favorites by full ID or unique name only. The `favorites` command displays the configured shortcut, independent of ordering. `stop-next` succeeds without output even when no running timer exists (HTTP 204); paused timers are ignored. Favorite IDs and persisted files are unchanged.
 
 `--local` opens a local dashboard or starts an explicit duration only. Commands accessing server favorites or server timers are rejected without a network request. In a connected dashboard, browser-only favorites can still be started locally. Exiting a directly started server timer session attempts to stop only its own timer, provided the server state is reachable. If unreachable, the CLI reports that the timer may still be running. `resume` without a selector resumes the only paused timer; if there are several, specify an ID.
 

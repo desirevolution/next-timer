@@ -35,7 +35,7 @@ func TestQuickParserSharedCases(t *testing.T) {
 	}
 	for _, item := range cases {
 		t.Run(item.Input, func(t *testing.T) {
-			result, err := parseQuickInput(item.Input)
+			result, err := protocol.ParseQuickInput(item.Input)
 			if item.Error {
 				if err == nil {
 					t.Fatalf("invalid input accepted: %+v", result)

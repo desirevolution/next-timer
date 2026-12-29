@@ -2,91 +2,14 @@ package server
 
 import (
 	"errors"
-	"math"
-	"regexp"
-	"strings"
+	"github.com/desirevolution/next-timer/internal/protocol"
 	"time"
-	"unicode"
-	"unicode/utf8"
 )
-
-// The Go counterpart of ui/js/quick-timer.js. Both parsers are checked
-// against scripts/quick-input-cases.json so the REST and browser input agree.
-var quickUnit = regexp.MustCompile(`^[0-9]+(?:\.[0-9]+)?(?:ms|h|m|s)`)
-
-type quickInput struct {
-	Duration time.Duration
-	Name     string
-	Shortcut string
-}
-
-type quickInputError struct {
-	Code    string
-	Message string
-}
-
-func (e *quickInputError) Error() string { return e.Message }
-
-func invalidQuick(code, message string) error {
-	return &quickInputError{Code: code, Message: message}
-}
-
-func parseQuickInput(value string) (quickInput, error) {
-	input := strings.TrimSpace(value)
-	if strings.HasPrefix(input, "#") {
-		if len(input) == 2 && input[1] >= '0' && input[1] <= '9' {
-			return quickInput{Shortcut: input[1:]}, nil
-		}
-		return quickInput{}, invalidQuick("INVALID_SHORTCUT", "Favorit mit #1 bis #0 aufrufen.")
-	}
-	if input == "" {
-		return quickInput{}, invalidQuick("INVALID_DURATION", "Dauer angeben, z. B. 5m Tee.")
-	}
-
-	var units strings.Builder
-	index := 0
-	for index < len(input) {
-		beforeSpace := index
-		for index < len(input) {
-			r, size := utf8.DecodeRuneInString(input[index:])
-			if !unicode.IsSpace(r) {
-				break
-			}
-			index += size
-		}
-		match := quickUnit.FindString(input[index:])
-		if match == "" {
-			index = beforeSpace // whitespace belongs to the name, not the duration
-			break
-		}
-		units.WriteString(match)
-		index += len(match)
-		if index < len(input) {
-			r, _ := utf8.DecodeRuneInString(input[index:])
-			if !unicode.IsSpace(r) && (r < '0' || r > '9') {
-				return quickInput{}, invalidQuick("INVALID_INPUT", "Dauer und Name mit einem Leerzeichen trennen, z. B. 5m Tee.")
-			}
-		}
-	}
-
-	duration, err := parseDuration(units.String())
-	if err != nil {
-		return quickInput{}, invalidQuick("INVALID_DURATION", err.Error())
-	}
-	name := strings.TrimSpace(input[index:])
-	if len([]rune(name)) > 80 {
-		return quickInput{}, invalidQuick("NAME_TOO_LONG", "Name zu lang (maximal 80 Zeichen).")
-	}
-	// The JS duration parser rounds to whole milliseconds. Match its timer
-	// duration rather than letting Go preserve sub-millisecond fractions.
-	duration = time.Duration(math.Round(float64(duration)/float64(time.Millisecond))) * time.Millisecond
-	return quickInput{Duration: duration, Name: name}, nil
-}
 
 // StartQuick resolves shortcut and starts the timer under one service lock.
 // A shortcut only ever resolves a server-side favorite.
 func (s *Service) StartQuick(input string) (*TimerView, error) {
-	parsed, err := parseQuickInput(input)
+	parsed, err := protocol.ParseQuickInput(input)
 	if err != nil {
 		return nil, err
 	}
@@ -99,12 +22,12 @@ func (s *Service) StartQuick(input string) (*TimerView, error) {
 			}
 			duration, err := parseDuration(favorite.Duration)
 			if err != nil {
-				return nil, invalidQuick("INVALID_DURATION", err.Error())
+				return nil, protocol.InvalidQuick("INVALID_DURATION", err.Error())
 			}
 			return s.startConfiguredLocked(favorite.Name, duration,
 				TimerOptions{Sound: enabled(favorite.Sound), Notify: enabled(favorite.Notify), Alarm: favorite.Alarm}, time.Now()), nil
 		}
-		return nil, invalidQuick("FAVORITE_NOT_FOUND", "Kein serverseitiger Favorit für #"+parsed.Shortcut+" zugewiesen.")
+		return nil, protocol.InvalidQuick("FAVORITE_NOT_FOUND", "Kein serverseitiger Favorit für #"+parsed.Shortcut+" zugewiesen.")
 	}
 	return s.startConfiguredLocked(parsed.Name, parsed.Duration, TimerOptions{Sound: true, Notify: true}, time.Now()), nil
 }
@@ -137,7 +60,7 @@ func (s *Service) stopLocked(timer *Timer, now time.Time) *TimerView {
 }
 
 func quickErrorCode(err error) string {
-	var quickErr *quickInputError
+	var quickErr *protocol.QuickInputError
 	if errors.As(err, &quickErr) {
 		return quickErr.Code
 	}
