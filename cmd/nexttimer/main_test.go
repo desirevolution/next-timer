@@ -12,6 +12,7 @@ import (
 
 func TestCommandArgs(t *testing.T) {
 	for _, tc := range []struct{ in, want []string }{
+		{[]string{"--lang", "en", "-2m", "a7k3"}, []string{"--lang", "en", "--", "-2m", "a7k3"}},
 		{[]string{"-2m", "a7k3"}, []string{"--", "-2m", "a7k3"}},
 		{[]string{"--url", "http://host", "-2m", "a7k3"}, []string{"--url", "http://host", "--", "-2m", "a7k3"}},
 		{[]string{"--url=http://host", "-2m"}, []string{"--url=http://host", "--", "-2m"}},

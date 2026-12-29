@@ -23,7 +23,7 @@ with TemporaryDirectory() as d:
     tmp=Path(d)
     for binary in ('nexttimer','nexttimer-server'):
         run(['go','build','-o',str(tmp/binary),'./cmd/'+binary],cwd=ROOT,check=True)
-    env={**os.environ,'XDG_CONFIG_HOME':str(tmp/'config'),'XDG_DATA_HOME':str(tmp/'data'),'TERM':'xterm-256color'}
+    env={**os.environ,'XDG_CONFIG_HOME':str(tmp/'config'),'XDG_DATA_HOME':str(tmp/'data'),'TERM':'xterm-256color','LC_ALL':'de_DE.UTF-8'}
     with socket.socket() as sock:
         sock.bind(('127.0.0.1',0))
         port=sock.getsockname()[1]

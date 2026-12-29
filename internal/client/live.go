@@ -31,13 +31,13 @@ func (m connectionMode) online() bool { return m == connLive || m == connREST }
 func (m connectionMode) label() string {
 	switch m {
 	case connLive:
-		return "● Verbunden"
+		return tr("● Verbunden", "● Connected")
 	case connREST:
 		return "● REST-Fallback"
 	case connOffline:
 		return "● Offline"
 	default:
-		return "● Prüfe Verbindung"
+		return tr("● Prüfe Verbindung", "● Connecting")
 	}
 }
 
@@ -87,7 +87,7 @@ func readSSE(parent context.Context, timing liveTiming, emit func(snapshotMsg) b
 	defer res.Body.Close()
 	media, _, _ := mime.ParseMediaType(res.Header.Get("Content-Type"))
 	if res.StatusCode != http.StatusOK || media != "text/event-stream" {
-		return fmt.Errorf("SSE nicht verfügbar: HTTP %d (%s)", res.StatusCode, media)
+		return fmt.Errorf(tr("SSE nicht verfügbar: HTTP %d (%s)", "SSE unavailable: HTTP %d (%s)"), res.StatusCode, media)
 	}
 	scanner := bufio.NewScanner(res.Body)
 	const limit = 8 * 1024 * 1024
@@ -110,7 +110,7 @@ func readSSE(parent context.Context, timing liveTiming, emit func(snapshotMsg) b
 					return err
 				}
 				if ev.State.ServerNowMS <= 0 {
-					return errors.New("SSE ohne gültigen Serverstand")
+					return errors.New(tr("SSE ohne gültigen Serverstand", "SSE without a valid server snapshot"))
 				}
 				received := time.Now()
 				requested := received
@@ -134,7 +134,7 @@ func readSSE(parent context.Context, timing liveTiming, emit func(snapshotMsg) b
 			event = value
 		case "data":
 			if data.Len()+len(value)+1 > limit {
-				return errors.New("SSE-Ereignis zu groß")
+				return errors.New(tr("SSE-Ereignis zu groß", "SSE event too large"))
 			}
 			if data.Len() > 0 {
 				data.WriteByte('\n')
@@ -206,7 +206,7 @@ func liveSnapshots(parent context.Context, timing liveTiming) <-chan snapshotMsg
 				s, err := stateContext(readCtx)
 				mode := connREST
 				if err == nil && s.ServerNowMS <= 0 {
-					err = errors.New("REST ohne gültigen Serverstand")
+					err = errors.New(tr("REST ohne gültigen Serverstand", "REST without a valid server snapshot"))
 				}
 				if err != nil {
 					mode = connOffline

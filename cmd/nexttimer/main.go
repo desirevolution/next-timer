@@ -2,41 +2,62 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"github.com/desirevolution/next-timer/internal/client"
 	"github.com/desirevolution/next-timer/internal/config"
+	"io"
 	"os"
 	"strings"
 )
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
-		fmt.Fprintln(os.Stderr, "nexttimer:", err)
+		fmt.Fprintln(os.Stderr, "nexttimer:", client.ErrorText(err))
 		os.Exit(1)
 	}
 }
 
 func run(args []string) error {
-	if len(args) > 0 && (args[0] == "--help" || args[0] == "-h") {
+	// Parse options first so language and help are available even if the
+	// configuration is invalid. The standard parser stops before user input.
+	flags := flag.NewFlagSet("nexttimer", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	lang := flags.String("lang", client.SystemLanguage(), "de / en")
+	url := flags.String("url", "", "NextTimer server URL")
+	detach := flags.Bool("detach", false, "")
+	keepRunning := flags.Bool("keep-running", false, "")
+	local := flags.Bool("local", false, "")
+	parseErr := flags.Parse(commandArgs(args))
+	_ = client.SetLanguage(client.SystemLanguage())
+	if err := client.SetLanguage(*lang); err != nil {
+		return err
+	}
+	if errors.Is(parseErr, flag.ErrHelp) {
+		return client.Run([]string{"help"})
+	}
+	if parseErr != nil {
+		return parseErr
+	}
+	if commands := flags.Args(); len(commands) == 1 && (commands[0] == "help" || commands[0] == "--help" || commands[0] == "-h") {
 		return client.Run([]string{"help"})
 	}
 	c, _, err := config.Read()
 	if err != nil {
 		return err
 	}
-	clientURL, err := config.ClientURL(c.URL)
-	if err != nil {
-		return err
-	}
-	flags := flag.NewFlagSet("nexttimer", flag.ContinueOnError)
-	flags.SetOutput(os.Stderr)
-	url := flags.String("url", clientURL, "NextTimer-Server URL")
-	detach := flags.Bool("detach", false, "Server-Timer starten und CLI sofort beenden")
-	keepRunning := flags.Bool("keep-running", false, "CLI-gestarteten Timer beim Verlassen des Clients weiterlaufen lassen")
-	local := flags.Bool("local", false, "Timer nur in diesem CLI/TUI-Prozess (ohne Server)")
-	if err := flags.Parse(commandArgs(args)); err != nil {
-		return err
+	explicitURL := false
+	flags.Visit(func(f *flag.Flag) {
+		if f.Name == "url" {
+			explicitURL = true
+		}
+	})
+	if !explicitURL {
+		*url, err = config.ClientURL(c.URL)
+		if err != nil {
+			return err
+		}
 	}
 	client.SetServerURL(*url)
 	commands := flags.Args()
@@ -53,7 +74,7 @@ func run(args []string) error {
 			fmt.Println(*url)
 			return nil
 		case len(commands) == 2 && commands[1] == "check":
-			fmt.Println("Konfiguration gültig")
+			fmt.Println(client.Text("Konfiguration gültig", "Configuration valid"))
 			return nil
 		case len(commands) == 2 && commands[1] == "show":
 			b, err := json.MarshalIndent(c, "", "  ")
@@ -74,10 +95,10 @@ func run(args []string) error {
 			if err != nil {
 				return err
 			}
-			fmt.Printf("Server-URL gespeichert: %s (%s)\n", strings.TrimRight(commands[2], "/"), path)
+			fmt.Printf(client.Text("Server-URL gespeichert: %s (%s)\n", "Server URL saved: %s (%s)\n"), strings.TrimRight(commands[2], "/"), path)
 			return nil
 		default:
-			return fmt.Errorf("Syntax: nexttimer config path|url|show|check|init|set-url <http://HOST:PORT>")
+			return errors.New(client.Text("Syntax: nexttimer config path|url|show|check|init|set-url <http://HOST:PORT>", "Usage: nexttimer config path|url|show|check|init|set-url <http://HOST:PORT>"))
 		}
 	}
 	return client.RunWithClientOptions(commands, client.Options{Detach: *detach, Local: *local, KeepRunning: *keepRunning})
@@ -92,7 +113,7 @@ func commandArgs(args []string) []string {
 		switch {
 		case arg == "--":
 			return args
-		case arg == "--url" || arg == "-url":
+		case arg == "--url" || arg == "-url" || arg == "--lang" || arg == "-lang":
 			i++
 		case len(arg) > 1 && arg[0] == '-' && ((arg[1] >= '0' && arg[1] <= '9') || arg[1] == '.'):
 			out := append([]string{}, args[:i]...)

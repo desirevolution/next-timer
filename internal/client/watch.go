@@ -4,12 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/charmbracelet/x/term"
 	"os"
 	"os/signal"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
+	"unicode"
 
 	"github.com/desirevolution/next-timer/internal/protocol"
 )
@@ -25,10 +28,10 @@ func watchArgs(args []string) (string, bool, error) {
 			compact = false
 		default:
 			if strings.HasPrefix(arg, "-") || selector != "" {
-				return "", false, errors.New("Syntax: timer watch [--compact] [ID oder Name]")
+				return "", false, errors.New(tr("Syntax: timer watch [--compact] [ID oder Name]", "Usage: nexttimer watch [--compact] [ID or name]"))
 			}
 			if strings.HasPrefix(arg, "#") {
-				return "", false, errors.New("Timer über ID oder Namen auswählen, nicht über #Nummer")
+				return "", false, errors.New(tr("Timer über ID oder Namen auswählen, nicht über #Nummer", "Select a timer by ID or name, not by #number"))
 			}
 			selector = arg
 		}
@@ -52,46 +55,121 @@ func progressBar(fraction float64, width int) string {
 	done := int(float64(width)*fraction + 0.5)
 	return "[" + strings.Repeat("█", done) + strings.Repeat("░", width-done) + "]"
 }
+
+// A compact watch is a single changing line on a terminal and newline-delimited
+// human-readable observations on a pipe. Names are data, not terminal commands.
 func terminalWidth() int {
-	n, _ := strconv.Atoi(os.Getenv("COLUMNS"))
-	if n < 20 || n > 500 {
-		return 80
+	if n, _, err := term.GetSize(os.Stdout.Fd()); err == nil && n > 0 {
+		return n
 	}
-	return n
+	if n, _ := strconv.Atoi(os.Getenv("COLUMNS")); n > 0 {
+		return n
+	}
+	return 80
 }
-func renderWatch(t protocol.TimerView, now time.Time, compact, tty bool) string {
-	rem := remaining(t, now)
-	status := map[string]string{"running": "Läuft", "paused": "Pausiert", "finished": "Fertig"}[t.Status]
-	if status == "" {
-		status = t.Status
-	}
-	if compact || !tty || terminalWidth() < 62 {
-		return fmt.Sprintf("%s  %s  [%s]", formatClock(rem), t.Name, status)
-	}
-	f := 0.0
-	if t.DurationMS > 0 {
-		f = 1 - float64(rem.Milliseconds())/float64(t.DurationMS)
-	}
-	var b strings.Builder
-	b.WriteString("NEXTTIMER                                      [Strg+C: Anzeige schließen]\n\n")
-	b.WriteString("  " + t.Name + "  ·  " + status + "\n\n")
-	for _, line := range strings.Split(largeClockAdaptive(formatClock(rem), terminalWidth()-4, 15), "\n") {
-		b.WriteString("  " + line + "\n")
-	}
-	b.WriteString("\n  " + progressBar(f, min(terminalWidth()-6, 55)) + "\n")
-	b.WriteString("\n  Timer ID: " + t.ID + "\n")
-	return b.String()
+
+func cleanWatchName(name string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, name)
 }
-func watch(selector string, compact bool) error {
+
+func watchTarget(s protocol.Snapshot, id string, explicit bool) *protocol.TimerView {
+	if explicit {
+		return findTimer(s, id)
+	}
+	// Automatic compact watch only follows running timers, never paused ones.
+	var best *protocol.TimerView
+	for i := range s.Timers {
+		t := &s.Timers[i]
+		if t.Status != "running" {
+			continue
+		}
+		if best == nil || t.DeadlineMS < best.DeadlineMS ||
+			(t.DeadlineMS == best.DeadlineMS && (t.CreatedAtMS < best.CreatedAtMS ||
+				(t.CreatedAtMS == best.CreatedAtMS && t.ID < best.ID))) {
+			best = t
+		}
+	}
+	return best
+}
+
+func watchStatus(status string) string {
+	switch status {
+	case "running":
+		return tr("Läuft", "Running")
+	case "paused":
+		return tr("Pausiert", "Paused")
+	case "finished":
+		return tr("Fertig", "Finished")
+	case "stopped":
+		return tr("Gestoppt", "Stopped")
+	default:
+		return cleanWatchName(status)
+	}
+}
+
+func compactFrame(s protocol.Snapshot, id string, explicit bool, mode connectionMode, now time.Time, width int) string {
+	t := watchTarget(s, id, explicit)
+	connection := strings.TrimPrefix(mode.label(), "● ")
+	var frame string
+	if t == nil {
+		frame = tr("Kein laufender Timer", "No running timer")
+		if explicit {
+			if id != "" {
+				frame = tr("Timer nicht mehr vorhanden – Abschluss unbekannt", "Timer no longer present – completion unknown")
+			} else {
+				frame = tr("Timer wird geladen …", "Loading timer …")
+			}
+		}
+		if mode != connLive {
+			frame = connection + " · " + frame
+		}
+	} else {
+		rem := remaining(*t, now)
+		status := watchStatus(t.Status)
+		if !mode.online() && t.Status == "running" && rem == 0 {
+			status = tr("Bestätigung ausstehend", "Confirmation pending")
+		}
+		// Keep the clock and status before the name so width limits preferentially
+		// shorten names rather than hiding connection/expiry information.
+		clock := formatClock(rem)
+		if width > 0 && mode != connLive && ansi.StringWidth(clock+"  "+status+" · "+connection) > width {
+			if mode == connREST {
+				connection = "REST"
+			}
+			if mode == connConnecting {
+				connection = tr("Verbinde", "Connecting")
+			}
+			if !mode.online() && t.Status == "running" && rem == 0 {
+				status = "?"
+			}
+		}
+		frame = clock + "  " + status
+		if mode != connLive {
+			if width > 0 && ansi.StringWidth(frame+" · "+connection) > width {
+				frame += " " + connection
+			} else {
+				frame += " · " + connection
+			}
+		}
+		frame += "  " + cleanWatchName(t.Name)
+	}
+	if width > 0 {
+		return ansi.Truncate(frame, width, "…")
+	}
+	return frame
+}
+
+func watch(selector string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	tty := false
-	if info, err := os.Stdout.Stat(); err == nil {
-		tty = info.Mode()&os.ModeCharDevice != 0
-	}
+	tty := term.IsTerminal(os.Stdout.Fd())
 	if tty {
-		fmt.Print("\x1b[?1049h\x1b[?25l")
-		defer fmt.Print("\x1b[?25h\x1b[?1049l")
+		defer fmt.Println()
 	}
 	ticker := time.NewTicker(125 * time.Millisecond)
 	defer ticker.Stop()
@@ -108,31 +186,17 @@ func watch(selector string, compact bool) error {
 	explicit := selector != "" && selector != "focus"
 	lastFrame := ""
 	render := func() {
-		now := time.Now().Add(skew)
-		frame := "Kein laufender Timer. Strg+C schließt nur diese Anzeige."
-		var t *protocol.TimerView
-		if explicit {
-			t = findTimer(snap, id)
-		} else {
-			t = findTimer(snap, snap.FocusID)
+		width := 0
+		if tty {
+			width = terminalWidth()
 		}
-		if t != nil {
-			frame = renderWatch(*t, now, compact, tty)
-			if !mode.online() && t.Status == "running" && remaining(*t, now) == 0 {
-				frame += " · Bestätigung ausstehend"
-			}
-		} else if explicit && id != "" {
-			frame = "Timer nicht mehr vorhanden – Abschluss unbekannt"
-		}
-		if mode != connLive {
-			frame += " · " + mode.label()
-		}
+		frame := compactFrame(snap, id, explicit, mode, time.Now().Add(skew), width)
 		if frame == lastFrame {
 			return
 		}
 		lastFrame = frame
 		if tty {
-			fmt.Printf("\x1b[H\x1b[J%s", frame)
+			fmt.Printf("\r\x1b[2K%s", frame)
 		} else {
 			fmt.Println(frame)
 		}

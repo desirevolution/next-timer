@@ -36,40 +36,40 @@ func renderTUI(m tuiModel) string {
 	width, height := viewSize(m)
 	switch m.mode {
 	case helpMode:
-		return renderDialog(width, height, "TASTENHILFE", []string{
-			"n                 Neuer Timer: 10m Kaffee (Server)",
-			"n, !5m Kaffee     Lokalen Client-Timer starten",
-			"Alt+Enter         Starten und Übersicht behalten",
-			"Alt+1–9 / Alt+0   Favorit starten, Übersicht behalten",
-			"1–9 / 0           Zugewiesenen Favoriten starten + Fokus",
-			"Tab               Bereich wechseln",
-			"↑/↓ oder j/k      Eintrag auswählen",
-			"Enter             Starten / Ansehen",
-			"r                 Zuletzt beendeten Timer wiederholen",
-			"Space / p         Pause / Fortsetzen",
-			"+ / −             Eine Minute ändern",
-			"x                 Stoppen (nur in der Übersicht)",
-			"Esc               Zurück / Auswahl aufheben",
-			"q / Ctrl+C        Client schließen (lokale Timer enden dabei)",
+		return renderDialog(width, height, tr("TASTENHILFE", "KEYBOARD HELP"), []string{
+			tr("n                 Neuer Timer: 10m Kaffee (Server)", "n                 New timer: 10m Coffee (server)"),
+			tr("n, !5m Kaffee     Lokalen Client-Timer starten", "n, !5m Coffee     Start a local client timer"),
+			tr("Alt+Enter         Starten und Übersicht behalten", "Alt+Enter         Start and stay in overview"),
+			tr("Alt+1–9 / Alt+0   Favorit starten, Übersicht behalten", "Alt+1–9 / Alt+0   Start favorite, stay in overview"),
+			tr("1–9 / 0           Zugewiesenen Favoriten starten + Fokus", "1–9 / 0           Start assigned favorite + focus"),
+			tr("Tab               Bereich wechseln", "Tab               Switch panel"),
+			tr("↑/↓ oder j/k      Eintrag auswählen", "↑/↓ or j/k        Select item"),
+			tr("Enter             Starten / Ansehen", "Enter             Start / view"),
+			tr("r                 Zuletzt beendeten Timer wiederholen", "r                 Repeat last completed timer"),
+			tr("Space / p         Pause / Fortsetzen", "Space / p         Pause / resume"),
+			tr("+ / −             Eine Minute ändern", "+ / −             Adjust by one minute"),
+			tr("x                 Stoppen (nur in der Übersicht)", "x                 Stop (overview only)"),
+			tr("Esc               Zurück / Auswahl aufheben", "Esc               Back / clear selection"),
+			tr("q / Ctrl+C        Client schließen (lokale Timer enden dabei)", "q / Ctrl+C        Quit client (local timers end)"),
 			"",
-			"Esc · Zurück",
+			tr("Esc · Zurück", "Esc · Back"),
 		})
 	case newMode:
-		return renderDialog(width, height, "NEUER TIMER", []string{
-			mutedStyle.Render("Dauer und optional Name"),
+		return renderDialog(width, height, tr("NEUER TIMER", "NEW TIMER"), []string{
+			mutedStyle.Render(tr("Dauer und optional Name", "Duration and optional name")),
 			"",
 			accentStyle.Render("› ") + m.input + "▌",
 			"",
-			mutedStyle.Render("Beispiel: 10m Kaffee oder !5m Kaffee (lokal)"),
+			mutedStyle.Render(tr("Beispiel: 10m Kaffee oder !5m Kaffee (lokal)", "Example: 10m Coffee or !5m Coffee (local)")),
 			mutedStyle.Render(m.connectionLabel()),
-			"Enter · Fokus     Alt+Enter · Übersicht     Esc · Abbrechen",
+			tr("Enter · Fokus     Alt+Enter · Übersicht     Esc · Abbrechen", "Enter · Focus     Alt+Enter · Overview     Esc · Cancel"),
 		})
 	case confirmStopMode:
-		return renderDialog(width, height, "TIMER STOPPEN?", []string{
+		return renderDialog(width, height, tr("TIMER STOPPEN?", "STOP TIMER?"), []string{
 			warningStyle.Render(shortName(m.confirmName, max(12, width-15))),
-			mutedStyle.Render("Timer #" + m.confirmID + " wirklich beenden?"),
+			mutedStyle.Render(fmt.Sprintf(tr("Timer #%s wirklich beenden?", "Really stop timer #%s?"), m.confirmID)),
 			"",
-			"Enter · Bestätigen     Esc · Abbrechen",
+			tr("Enter · Bestätigen     Esc · Abbrechen", "Enter · Confirm     Esc · Cancel"),
 		})
 	case watchMode:
 		return renderFocus(m, width, height)
@@ -114,32 +114,32 @@ func styledProgress(fraction float64, width int, urgent bool) string {
 func shortDurationLabel(ms int64) string {
 	sec := ms / 1000
 	if sec < 60 {
-		return fmt.Sprintf("%d Sek.", sec)
+		return fmt.Sprintf(tr("%d Sek.", "%d sec."), sec)
 	}
 	if sec < 3600 {
 		if sec%60 == 0 {
-			return fmt.Sprintf("%d Min.", sec/60)
+			return fmt.Sprintf(tr("%d Min.", "%d min."), sec/60)
 		}
-		return fmt.Sprintf("%d:%02d Min.", sec/60, sec%60)
+		return fmt.Sprintf(tr("%d:%02d Min.", "%d:%02d min."), sec/60, sec%60)
 	}
 	if sec%3600 == 0 {
-		return fmt.Sprintf("%d Std.", sec/3600)
+		return fmt.Sprintf(tr("%d Std.", "%d hrs."), sec/3600)
 	}
 	if sec%60 == 0 {
-		return fmt.Sprintf("%d Std. %d Min.", sec/3600, sec%3600/60)
+		return fmt.Sprintf(tr("%d Std. %d Min.", "%d hrs. %d min."), sec/3600, sec%3600/60)
 	}
 	return formatClock(time.Duration(ms) * time.Millisecond)
 }
 
 func renderFocus(m tuiModel, width, height int) string {
-	footerText := "Space Pause · +/− 1 Min. · Esc Übersicht · q Ende"
+	footerText := tr("Space Pause · +/− 1 Min. · Esc Übersicht · q Ende", "Space Pause · +/− 1 min · Esc Overview · q Quit")
 	if m.cliLaunch {
-		footerText = "Space Pause · +/− 1 Min. · Esc/q Ende"
+		footerText = tr("Space Pause · +/− 1 Min. · Esc/q Ende", "Space Pause · +/− 1 min · Esc/q Quit")
 	}
 	if width < 59 {
-		footerText = "Space Pause · Esc Zurück · q Ende"
+		footerText = tr("Space Pause · Esc Zurück · q Ende", "Space Pause · Esc Back · q Quit")
 		if m.cliLaunch {
-			footerText = "Space Pause · Esc/q Ende"
+			footerText = tr("Space Pause · Esc/q Ende", "Space Pause · Esc/q Quit")
 		}
 	}
 	if !m.localOnly && m.connection != connLive {
@@ -155,9 +155,9 @@ func renderFocus(m tuiModel, width, height int) string {
 		body = lipgloss.JoinVertical(lipgloss.Center,
 			mutedStyle.Render(shortName(m.doneName, width-6)),
 			"",
-			warningStyle.Render("F E R T I G"),
+			warningStyle.Render(tr("F E R T I G", "D O N E")),
 			"",
-			mutedStyle.Render("Nächster Timer wird übernommen …"),
+			mutedStyle.Render(tr("Nächster Timer wird übernommen …", "Switching to next timer …")),
 		)
 	} else if t := findTimer(m.snap, m.watchID); t != nil && (t.Status == "running" || t.Status == "paused") {
 		rem := m.remaining(*t)
@@ -169,7 +169,7 @@ func renderFocus(m tuiModel, width, height int) string {
 		name := t.Name
 		hint := shortDurationLabel(t.DurationMS)
 		if t.Local {
-			hint += " · lokal"
+			hint += tr(" · lokal", " · local")
 		}
 		suffix := " (" + hint + ")"
 		// Keep the duration muted, without sacrificing space for the clock.
@@ -177,10 +177,10 @@ func renderFocus(m tuiModel, width, height int) string {
 		label := titleStyle.Render(shortName(name, maxName)) + mutedStyle.Render(suffix)
 		status := accentStyle.Render(strings.ToUpper(timerStatus(m, *t)))
 		if m.awaitingConfirmation(*t) {
-			status = warningStyle.Render("Bestätigung ausstehend")
+			status = warningStyle.Render(tr("Bestätigung ausstehend", "Confirmation pending"))
 		}
 		if t.Status == "paused" {
-			status = mutedStyle.Render("Ⅱ PAUSIERT")
+			status = mutedStyle.Render(tr("Ⅱ PAUSIERT", "Ⅱ PAUSED"))
 		}
 		digits := largeClockAdaptive(formatClock(rem), width-4, max(5, height-10))
 		if lipgloss.Width(digits) > width-2 {
@@ -200,7 +200,7 @@ func renderFocus(m tuiModel, width, height int) string {
 			progress,
 		)
 	} else {
-		body = mutedStyle.Render("Timer wird geladen …")
+		body = mutedStyle.Render(tr("Timer wird geladen …", "Loading timer …"))
 	}
 	return lipgloss.Place(width, max(1, height-1), lipgloss.Center, lipgloss.Center, body) + "\n" + footer
 }
@@ -227,12 +227,12 @@ func connectionStyle(m tuiModel) string {
 
 func timerStatus(m tuiModel, t protocol.TimerView) string {
 	if m.awaitingConfirmation(t) {
-		return "Bestätigung ausstehend"
+		return tr("Bestätigung ausstehend", "Confirmation pending")
 	}
 	if t.Status == "paused" {
-		return "Ⅱ Pausiert"
+		return tr("Ⅱ Pausiert", "Ⅱ Paused")
 	}
-	return "● Läuft"
+	return tr("● Läuft", "● Running")
 }
 
 func renderOverviewCompact(m tuiModel, width, height int) string {
@@ -242,10 +242,10 @@ func renderOverviewCompact(m tuiModel, width, height int) string {
 	sections = append(sections, head, borderStyle.Render(strings.Repeat("─", min(usable, 90))))
 	focus := findTimer(m.snap, m.snap.FocusID)
 	if focus == nil {
-		sections = append(sections, mutedStyle.Render("KEIN LAUFENDER TIMER"),
-			titleStyle.Render("Bereit für deinen nächsten Countdown"))
+		sections = append(sections, mutedStyle.Render(tr("KEIN LAUFENDER TIMER", "NO RUNNING TIMER")),
+			titleStyle.Render(tr("Bereit für deinen nächsten Countdown", "Ready for your next countdown")))
 		if m.snap.LastFinished != nil {
-			sections = append(sections, accentStyle.Render("↻ R · "+shortName(m.snap.LastFinished.Name, max(10, width-26))+" wiederholen"))
+			sections = append(sections, accentStyle.Render(fmt.Sprintf(tr("↻ R · %s wiederholen", "↻ R · Repeat %s"), shortName(m.snap.LastFinished.Name, max(10, width-26)))))
 		}
 	} else {
 		rem := m.remaining(*focus)
@@ -259,12 +259,12 @@ func renderOverviewCompact(m tuiModel, width, height int) string {
 			fraction = 1 - float64(rem.Milliseconds())/float64(focus.DurationMS)
 		}
 		clock := s.Render(formatClock(rem))
-		label := mutedStyle.Render("AKTUELL  ·  ") + titleStyle.Render(shortName(focus.Name, max(10, width-20)))
+		label := mutedStyle.Render(tr("AKTUELL  ·  ", "CURRENT  ·  ")) + titleStyle.Render(shortName(focus.Name, max(10, width-20)))
 		sections = append(sections, label,
 			lipgloss.JoinHorizontal(lipgloss.Center, clock, "  "+accentStyle.Render(timerStatus(m, *focus))),
 			styledProgress(fraction, min(60, usable), urgent))
 	}
-	sections = append(sections, "", titleStyle.Render("FAVORITEN")+tabIndicator(m.section == favoritesSection))
+	sections = append(sections, "", titleStyle.Render(tr("FAVORITEN", "FAVORITES"))+tabIndicator(m.section == favoritesSection))
 	cols := 1
 	if width >= 74 {
 		cols = 2
@@ -276,7 +276,7 @@ func renderOverviewCompact(m tuiModel, width, height int) string {
 		start = (m.favoriteIndex / pageSize) * pageSize
 	}
 	if len(m.snap.Templates) == 0 {
-		sections = append(sections, mutedStyle.Render("Keine Favoriten · im Web bearbeiten"))
+		sections = append(sections, mutedStyle.Render(tr("Keine Favoriten · im Web bearbeiten", "No favorites · edit in web app")))
 	} else {
 		cellWidth := max(12, (usable-cols+1)/cols-2)
 		for i := start; i < len(m.snap.Templates) && i < start+pageSize; i += cols {
@@ -304,10 +304,10 @@ func renderOverviewCompact(m tuiModel, width, height int) string {
 			sections = append(sections, lipgloss.JoinHorizontal(lipgloss.Top, cells...))
 		}
 		if len(m.snap.Templates) > pageSize {
-			sections = append(sections, mutedStyle.Render(fmt.Sprintf("  %d–%d von %d Favoriten", start+1, min(start+pageSize, len(m.snap.Templates)), len(m.snap.Templates))))
+			sections = append(sections, mutedStyle.Render(fmt.Sprintf(tr("  %d–%d von %d Favoriten", "  %d–%d of %d favorites"), start+1, min(start+pageSize, len(m.snap.Templates)), len(m.snap.Templates))))
 		}
 	}
-	sections = append(sections, "", titleStyle.Render("WEITERE TIMER")+tabIndicator(m.section == timersSection))
+	sections = append(sections, "", titleStyle.Render(tr("WEITERE TIMER", "OTHER TIMERS"))+tabIndicator(m.section == timersSection))
 	other := make([]protocol.TimerView, 0)
 	for _, t := range activeTimers(m.snap) {
 		if t.ID != m.snap.FocusID {
@@ -315,7 +315,7 @@ func renderOverviewCompact(m tuiModel, width, height int) string {
 		}
 	}
 	if len(other) == 0 {
-		sections = append(sections, mutedStyle.Render("Keine weiteren Timer"))
+		sections = append(sections, mutedStyle.Render(tr("Keine weiteren Timer", "No other timers")))
 	}
 	maxRows := max(1, min(5, height-len(sections)-3))
 	offset := 0
@@ -335,13 +335,13 @@ func renderOverviewCompact(m tuiModel, width, height int) string {
 		}
 		stateLabel := formatClock(m.remaining(t))
 		if t.Status == "paused" {
-			stateLabel += " · pausiert"
+			stateLabel += tr(" · pausiert", " · paused")
 		} else if m.awaitingConfirmation(t) {
-			stateLabel += " · offen"
+			stateLabel += tr(" · offen", " · pending")
 		}
 		name := t.Name
 		if t.Local {
-			name += " (lokal)"
+			name += tr(" (lokal)", " (local)")
 		}
 		id := displayTimerID(m.snap, t.ID)
 		row := fmt.Sprintf("%s%s  %s  %s", prefix, id, shortName(name, max(1, usable-len(prefix)-len(id)-lipgloss.Width(stateLabel)-4)), stateLabel)
@@ -352,9 +352,9 @@ func renderOverviewCompact(m tuiModel, width, height int) string {
 		}
 		sections = append(sections, row)
 	}
-	footer := mutedStyle.Render("1–9/0 Start · r Wiederholen · n Neu · Tab Bereich · ↑↓ Auswahl · Enter · ? Hilfe · q Ende")
+	footer := mutedStyle.Render(tr("1–9/0 Start · r Wiederholen · n Neu · Tab Bereich · ↑↓ Auswahl · Enter · ? Hilfe · q Ende", "1–9/0 Start · r Repeat · n New · Tab Panel · ↑↓ Select · Enter · ? Help · q Quit"))
 	if width < 72 {
-		footer = mutedStyle.Render("1–9/0 Start · r Wiederholen · n Neu · Tab Wechsel · ? Hilfe · q Ende")
+		footer = mutedStyle.Render(tr("1–9/0 Start · r Wiederholen · n Neu · Tab Wechsel · ? Hilfe · q Ende", "1–9/0 Start · r Repeat · n New · Tab Switch · ? Help · q Quit"))
 	}
 	// Keep footer visible on short terminals. Prioritize the timer and favorites.
 	if len(sections)+1 > height {
@@ -369,7 +369,7 @@ func renderOverviewCompact(m tuiModel, width, height int) string {
 
 func tabIndicator(active bool) string {
 	if active {
-		return accentStyle.Render("  • ausgewählt")
+		return accentStyle.Render(tr("  • ausgewählt", "  • selected"))
 	}
 	return ""
 }
@@ -397,12 +397,12 @@ func renderOverviewPanels(m tuiModel, width, height int) string {
 	right := panelBox(detailPanelLines(m, rightW-4, bodyH-2), rightW, bodyH, false)
 	host := shortName(serverURL, max(12, width-42))
 	if m.localOnly {
-		host = "ohne Server / AWTRIX"
+		host = tr("ohne Server / AWTRIX", "without server / AWTRIX")
 	}
 	header := titleStyle.Render(" nexttimer ") + mutedStyle.Render("  │  ") + connectionStyle(m) + mutedStyle.Render("    "+host)
-	footer := mutedStyle.Render(" Tab Panel  │  j/k Auswahl  │  1–9/0 Start  │  Enter Öffnen  │  r Wiederholen  │  n Neu  │  Space Pause  │  x Stop  │  ? Hilfe  │  q Beenden")
+	footer := mutedStyle.Render(tr(" Tab Panel  │  j/k Auswahl  │  1–9/0 Start  │  Enter Öffnen  │  r Wiederholen  │  n Neu  │  Space Pause  │  x Stop  │  ? Hilfe  │  q Beenden", " Tab Panel  │  j/k Select  │  1–9/0 Start  │  Enter Open  │  r Repeat  │  n New  │  Space Pause  │  x Stop  │  ? Help  │  q Quit"))
 	if width < 112 {
-		footer = mutedStyle.Render(" Tab Wechsel  ·  j/k Auswahl  ·  1–9/0 Start  ·  Enter  ·  r Wiederholen  ·  n Neu  ·  ? Hilfe  ·  q Ende")
+		footer = mutedStyle.Render(tr(" Tab Wechsel  ·  j/k Auswahl  ·  1–9/0 Start  ·  Enter  ·  r Wiederholen  ·  n Neu  ·  ? Hilfe  ·  q Ende", " Tab Switch  ·  j/k Select  ·  1–9/0 Start  ·  Enter  ·  r Repeat  ·  n New  ·  ? Help  ·  q Quit"))
 	}
 	if m.message != "" {
 		footer = warningStyle.Render(shortName(m.message, width-4))
@@ -437,13 +437,13 @@ func panelBox(lines []string, width, height int, active bool) string {
 
 func favoritesPanelLines(m tuiModel, innerW, innerH int) []string {
 	count := len(m.snap.Templates)
-	heading := titleStyle.Render("FAVORITEN") + mutedStyle.Render(fmt.Sprintf("  (%d)", count))
+	heading := titleStyle.Render(tr("FAVORITEN", "FAVORITES")) + mutedStyle.Render(fmt.Sprintf("  (%d)", count))
 	if m.section == favoritesSection {
 		heading += accentStyle.Render("  ●")
 	}
 	lines := []string{heading, mutedStyle.Render(strings.Repeat("─", max(1, innerW-1)))}
 	if count == 0 {
-		return append(lines, "", mutedStyle.Render("Keine Favoriten"), mutedStyle.Render("Im Browser hinzufügen"))
+		return append(lines, "", mutedStyle.Render(tr("Keine Favoriten", "No favorites")), mutedStyle.Render(tr("Im Browser hinzufügen", "Add in browser")))
 	}
 	maxRows := max(1, innerH-4)
 	start := 0
@@ -469,20 +469,20 @@ func favoritesPanelLines(m tuiModel, innerW, innerH int) []string {
 		lines = append(lines, line)
 	}
 	if count > maxRows {
-		lines = append(lines, mutedStyle.Render(fmt.Sprintf("  %d–%d von %d", start+1, min(count, start+maxRows), count)))
+		lines = append(lines, mutedStyle.Render(fmt.Sprintf(tr("  %d–%d von %d", "  %d–%d of %d"), start+1, min(count, start+maxRows), count)))
 	}
 	return lines
 }
 
 func timersPanelLines(m tuiModel, innerW, innerH int) []string {
 	active := activeTimers(m.snap)
-	heading := titleStyle.Render("WEITERE TIMER") + mutedStyle.Render(fmt.Sprintf("  (%d)", len(active)))
+	heading := titleStyle.Render(tr("WEITERE TIMER", "OTHER TIMERS")) + mutedStyle.Render(fmt.Sprintf("  (%d)", len(active)))
 	if m.section == timersSection {
 		heading += accentStyle.Render("  ●")
 	}
 	lines := []string{heading, mutedStyle.Render(strings.Repeat("─", max(1, innerW-1)))}
 	if len(active) == 0 {
-		return append(lines, "", mutedStyle.Render("Keine laufenden Timer"))
+		return append(lines, "", mutedStyle.Render(tr("Keine laufenden Timer", "No running timers")))
 	}
 	maxRows := max(1, innerH-4)
 	start := 0
@@ -515,7 +515,7 @@ func timersPanelLines(m tuiModel, innerW, innerH int) []string {
 		lines = append(lines, line)
 	}
 	if len(active) > maxRows {
-		lines = append(lines, mutedStyle.Render(fmt.Sprintf("  %d–%d von %d", start+1, min(len(active), start+maxRows), len(active))))
+		lines = append(lines, mutedStyle.Render(fmt.Sprintf(tr("  %d–%d von %d", "  %d–%d of %d"), start+1, min(len(active), start+maxRows), len(active))))
 	}
 	return lines
 }
@@ -530,13 +530,13 @@ func detailPanelLines(m tuiModel, innerW, innerH int) []string {
 		t = findTimer(m.snap, m.snap.FocusID)
 	}
 	if t == nil {
-		head = append(head, "", mutedStyle.Render("Kein laufender Timer"), "", accentStyle.Render("Neuen Timer starten: n"), mutedStyle.Render("Favorit starten: 1–9/0 / Enter"))
+		head = append(head, "", mutedStyle.Render(tr("Kein laufender Timer", "No running timer")), "", accentStyle.Render(tr("Neuen Timer starten: n", "Start a new timer: n")), mutedStyle.Render(tr("Favorit starten: 1–9/0 / Enter", "Start favorite: 1–9/0 / Enter")))
 		if m.snap.LastFinished != nil {
-			head = append(head, "", mutedStyle.Render("ZULETZT BEENDET"), titleStyle.Render(shortName(m.snap.LastFinished.Name, innerW-2)), accentStyle.Render("r · Wiederholen ("+m.snap.LastFinished.Duration+")"))
+			head = append(head, "", mutedStyle.Render(tr("ZULETZT BEENDET", "LAST COMPLETED")), titleStyle.Render(shortName(m.snap.LastFinished.Name, innerW-2)), accentStyle.Render(tr("r · Wiederholen (", "r · Repeat (")+m.snap.LastFinished.Duration+")"))
 		}
 		if len(m.snap.Templates) > 0 && m.section == favoritesSection {
 			fav := m.snap.Templates[min(m.favoriteIndex, len(m.snap.Templates)-1)]
-			head = append(head, "", mutedStyle.Render("AUSGEWÄHLTER FAVORIT"), titleStyle.Render(shortName(fav.Name, innerW-2)), accentStyle.Render("Dauer: "+fav.Duration))
+			head = append(head, "", mutedStyle.Render(tr("AUSGEWÄHLTER FAVORIT", "SELECTED FAVORITE")), titleStyle.Render(shortName(fav.Name, innerW-2)), accentStyle.Render(tr("Dauer: ", "Duration: ")+fav.Duration))
 		}
 		return head
 	}
@@ -546,21 +546,21 @@ func detailPanelLines(m tuiModel, innerW, innerH int) []string {
 	if urgent {
 		st = warningStyle
 	}
-	status := "● LÄUFT"
+	status := tr("● LÄUFT", "● RUNNING")
 	if t.Status == "paused" {
-		status = "Ⅱ PAUSIERT"
+		status = tr("Ⅱ PAUSIERT", "Ⅱ PAUSED")
 		st = mutedStyle
 	}
 	if urgent {
-		status = "● LETZTE 10 SEKUNDEN"
+		status = tr("● LETZTE 10 SEKUNDEN", "● LAST 10 SECONDS")
 	}
 	if m.awaitingConfirmation(*t) {
-		status = "Bestätigung ausstehend"
+		status = tr("Bestätigung ausstehend", "Confirmation pending")
 		st = warningStyle
 	}
 	label := t.Name
 	if t.Local {
-		label += " · LOKAL"
+		label += tr(" · LOKAL", " · LOCAL")
 	}
 	head = append(head, "", titleStyle.Render(shortName(label, innerW-2)), st.Render(status), "")
 	clock := formatClock(rem)
@@ -576,8 +576,8 @@ func detailPanelLines(m tuiModel, innerW, innerH int) []string {
 		frac = 1 - float64(rem.Milliseconds())/float64(t.DurationMS)
 	}
 	head = append(head, "", styledProgress(frac, max(6, min(innerW-2, 60)), urgent), "")
-	head = append(head, mutedStyle.Render("ID #"+t.ID+"   │   Gesamt "+formatClock(time.Duration(t.DurationMS)*time.Millisecond)))
-	head = append(head, "", mutedStyle.Render("Space Pause/Weiter   +/− 1 Min"), mutedStyle.Render("Enter / w Vollbild     x Stoppen"))
+	head = append(head, mutedStyle.Render("ID #"+t.ID+tr("   │   Gesamt ", "   │   Total ")+formatClock(time.Duration(t.DurationMS)*time.Millisecond)))
+	head = append(head, "", mutedStyle.Render(tr("Space Pause/Weiter   +/− 1 Min", "Space Pause/resume   +/− 1 min")), mutedStyle.Render(tr("Enter / w Vollbild     x Stoppen", "Enter / w Full screen     x Stop")))
 	return head
 }
 

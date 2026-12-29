@@ -102,24 +102,24 @@ func (s *localStore) control(id, action, delta string) error {
 		switch action {
 		case "pause":
 			if e.timer.Status != "running" {
-				return fmt.Errorf("Timer läuft nicht")
+				return fmt.Errorf("%s", tr("Timer läuft nicht", "Timer is not running"))
 			}
 			e.timer.RemainingMS = e.deadline.Sub(now).Milliseconds()
 			e.timer.Status = "paused"
 		case "resume":
 			if e.timer.Status != "paused" {
-				return fmt.Errorf("Timer ist nicht pausiert")
+				return fmt.Errorf("%s", tr("Timer ist nicht pausiert", "Timer is not paused"))
 			}
 			e.deadline = now.Add(time.Duration(e.timer.RemainingMS) * time.Millisecond)
 			e.timer.DeadlineMS = e.deadline.UnixMilli()
 			e.timer.Status = "running"
 		case "adjust":
 			if e.timer.Status != "running" && e.timer.Status != "paused" {
-				return fmt.Errorf("Timer ist bereits beendet")
+				return fmt.Errorf("%s", tr("Timer ist bereits beendet", "Timer has already finished"))
 			}
 			d, err := time.ParseDuration(delta)
 			if err != nil || (d > -time.Second && d < time.Second) || d > 168*time.Hour || d < -168*time.Hour {
-				return fmt.Errorf("Zeitänderung muss zwischen 1s und 168h liegen")
+				return fmt.Errorf("%s", tr("Zeitänderung muss zwischen 1s und 168h liegen", "Time adjustment must be between 1s and 168h"))
 			}
 			rem := time.Duration(e.timer.RemainingMS) * time.Millisecond
 			if e.timer.Status == "running" {
@@ -135,7 +135,7 @@ func (s *localStore) control(id, action, delta string) error {
 			}
 			total := e.timer.DurationMS + d.Milliseconds()
 			if newRemaining > 168*time.Hour || total > (168*time.Hour).Milliseconds() || total < time.Second.Milliseconds() {
-				return fmt.Errorf("Dauer muss zwischen 1s und 168h liegen")
+				return fmt.Errorf("%s", tr("Dauer muss zwischen 1s und 168h liegen", "Duration must be between 1s and 168h"))
 			}
 			e.timer.DurationMS = total
 			e.timer.RemainingMS = newRemaining.Milliseconds()
@@ -149,11 +149,11 @@ func (s *localStore) control(id, action, delta string) error {
 			}
 			s.timers = append(s.timers[:i], s.timers[i+1:]...)
 		default:
-			return fmt.Errorf("unbekannte Aktion: %s", action)
+			return fmt.Errorf(tr("unbekannte Aktion: %s", "Unknown action: %s"), action)
 		}
 		return nil
 	}
-	return fmt.Errorf("lokaler Timer %s nicht gefunden", id)
+	return fmt.Errorf(tr("lokaler Timer %s nicht gefunden", "Local timer %s not found"), id)
 }
 
 // timerNow is the clock in the timer's own time domain. Only server

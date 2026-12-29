@@ -12,7 +12,7 @@ import (
 func stopOwnedServerTimer(id string) error {
 	s, err := state()
 	if err != nil {
-		return fmt.Errorf("Timer %s beim Verlassen nicht überprüfbar; läuft möglicherweise weiter: %w", id, err)
+		return fmt.Errorf(tr("Timer %s beim Verlassen nicht überprüfbar; läuft möglicherweise weiter: %w", "Could not verify timer %s on exit; it may still be running: %w"), id, err)
 	}
 	for _, t := range s.Timers {
 		if t.ID != id {
@@ -22,7 +22,7 @@ func stopOwnedServerTimer(id string) error {
 			return nil
 		}
 		if err := request("POST", "/api/timers/"+url.PathEscape(id)+"/stop", nil, nil); err != nil {
-			return fmt.Errorf("Timer %s beim Verlassen nicht gestoppt: %w", id, err)
+			return fmt.Errorf(tr("Timer %s beim Verlassen nicht gestoppt: %w", "Could not stop timer %s on exit: %w"), id, err)
 		}
 		return nil
 	}

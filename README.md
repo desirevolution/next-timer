@@ -118,7 +118,9 @@ nexttimer add -2m a7k3            # Equivalent explicit adjustment
 nexttimer --detach repeat         # Repeat the last completed or stopped server timer
 nexttimer stop-next               # Atomically stop the next running server timer
 nexttimer ls                      # List timers
-nexttimer watch                   # Watch the next server timer
+nexttimer watch                   # Watch the next server timer in the TUI
+nexttimer watch --compact         # One-line live countdown
+nexttimer --lang en watch --compact a7k3 # Watch a particular timer, in English
 nexttimer --detach 10m "Coffee"   # Start on server and exit
 nexttimer --keep-running 10m      # Keep running after leaving the TUI
 nexttimer --local 5m "Break"      # Client-only timer
@@ -133,6 +135,12 @@ Direct CLI full-screen timers (including `repeat`) stop on exit unless `--keep-r
 Server timer IDs are opaque random strings (16 lowercase Base32 characters). A short unique ID prefix can be used in the CLI; scripts should use the full ID returned by the API. IDs are no longer sequential. Timer selectors accept full IDs, unique ID prefixes or unique names; `#1` is not a timer selector and a naked digit is never a row index. Delete favorites by full ID or unique name only. The `favorites` command displays the configured shortcut, independent of ordering. `stop-next` succeeds without output even when no running timer exists (HTTP 204); paused timers are ignored. Favorite IDs and persisted files are unchanged.
 
 `--local` opens a local dashboard or starts an explicit duration only. Commands accessing server favorites or server timers are rejected without a network request. In a connected dashboard, browser-only favorites can still be started locally. Exiting a directly started server timer session attempts to stop only its own timer, provided the server state is reachable. If unreachable, the CLI reports that the timer may still be running. `resume` without a selector resumes the only paused timer; if there are several, specify an ID.
+
+### Language and compact watch
+
+The terminal client uses the system locale in this order: `LC_ALL`, `LC_MESSAGES`, `LANG`. German locales use German; other or unset locales fall back to English. Override with `nexttimer --lang de …` or `nexttimer --lang en …` (before the command). Command names, flags, timer names, favorite groups and API values are unchanged. Human-readable list headers and status words follow the chosen language; use an explicit language when consuming text output in scripts. No JSON/NDJSON watch format is provided. Known server errors are translated for the client; operating-system errors and unknown upstream diagnostics may retain their original wording.
+
+`watch --compact [ID|Name]` updates a single line in a terminal and adapts to its width, without opening the alternate screen. When output is redirected, `watch` automatically uses compact mode with distinct newline-separated observations, no ANSI codes and no terminal-width truncation. Without a selector, compact watch follows the next running timer only (paused timers are ignored); a selected timer remains fixed by its resolved ID, even when paused. Closing watch does not stop timers.
 
 ### Live connection and offline mode
 

@@ -132,20 +132,20 @@ func (m tuiModel) awaitingConfirmation(t protocol.TimerView) bool {
 }
 func (m tuiModel) connectionLabel() string {
 	if m.localOnly {
-		return "● Nur Client"
+		return tr("● Nur Client", "● Local only")
 	}
 	return m.connection.label()
 }
 func (m tuiModel) control(id, action, delta string) (tuiModel, tea.Cmd) {
 	if !isLocalID(id) && !m.serverOnline() {
-		m.message = "Server offline – Aktion nicht gesendet"
+		m.message = tr("Server offline – Aktion nicht gesendet", "Server offline – action not sent")
 		return m, nil
 	}
 	return m, controlCmd(id, action, delta, m.locals)
 }
 func (m tuiModel) favorite(t protocol.Template, overview bool) (tuiModel, tea.Cmd) {
 	if !t.BrowserOnly && !m.serverOnline() {
-		m.message = "Server offline – Favorit nicht gestartet"
+		m.message = tr("Server offline – Favorit nicht gestartet", "Server offline – favorite not started")
 		return m, nil
 	}
 	return m, startFavoriteCmd(t, m.locals, false, overview)
@@ -158,7 +158,7 @@ func (m tuiModel) create(input string, overview bool) (tuiModel, tea.Cmd) {
 				return m, startFavoriteCmd(*t, m.locals, false, overview)
 			}
 		}
-		m.message = "Server offline – ! vor der Dauer startet lokal"
+		m.message = tr("Server offline – ! vor der Dauer startet lokal", "Server offline – prefix duration with ! to start locally")
 		return m, nil
 	}
 	return m, createCmd(input, m.snap.Templates, m.locals, m.localOnly, overview)
@@ -181,40 +181,40 @@ func startFavoriteCmd(tmpl protocol.Template, locals *localStore, forceLocal, st
 	return func() tea.Msg {
 		if tmpl.BrowserOnly || forceLocal {
 			if locals == nil {
-				return actionMsg{err: errors.New("lokale Timer nicht verfügbar")}
+				return actionMsg{err: errors.New(tr("lokale Timer nicht verfügbar", "Local timers unavailable"))}
 			}
 			d, err := parseDuration(tmpl.Duration)
 			if err != nil {
 				return actionMsg{err: err}
 			}
 			t := locals.create(d, tmpl.Name)
-			return actionMsg{info: "Lokaler Favorit gestartet", started: &t, stayInOverview: stayInOverview}
+			return actionMsg{info: tr("Lokaler Favorit gestartet", "Local favorite started"), started: &t, stayInOverview: stayInOverview}
 		}
 		var t protocol.TimerView
 		err := request("POST", "/api/timers", map[string]string{"template_id": tmpl.ID}, &t)
-		return actionMsg{err: err, info: "Favorit gestartet", started: &t, stayInOverview: stayInOverview}
+		return actionMsg{err: err, info: tr("Favorit gestartet", "Favorite started"), started: &t, stayInOverview: stayInOverview}
 	}
 }
 func repeatCmd(locals *localStore, localOnly bool) tea.Cmd {
 	return func() tea.Msg {
 		if localOnly {
 			if locals == nil {
-				return actionMsg{err: errors.New("Lokale Timer nicht verfügbar")}
+				return actionMsg{err: errors.New(tr("Lokale Timer nicht verfügbar", "Local timers unavailable"))}
 			}
 			last := locals.completed()
 			if last == nil {
-				return actionMsg{err: errors.New("Noch kein beendeter Timer vorhanden")}
+				return actionMsg{err: errors.New(tr("Noch kein beendeter Timer vorhanden", "No completed timer yet"))}
 			}
 			duration, err := time.ParseDuration(last.Duration)
 			if err != nil {
 				return actionMsg{err: err}
 			}
 			started := locals.create(duration, last.Name)
-			return actionMsg{info: "Letzten Timer wiederholt", started: &started}
+			return actionMsg{info: tr("Letzten Timer wiederholt", "Repeated last timer"), started: &started}
 		}
 		var started protocol.TimerView
 		err := request("POST", "/api/repeat", nil, &started)
-		return actionMsg{err: err, info: "Letzten Timer wiederholt", started: &started}
+		return actionMsg{err: err, info: tr("Letzten Timer wiederholt", "Repeated last timer"), started: &started}
 	}
 }
 
@@ -228,7 +228,9 @@ func createCmd(input string, templates []protocol.Template, locals *localStore, 
 	}
 	if parsed.Shortcut != "" {
 		if forceLocal {
-			return func() tea.Msg { return actionMsg{err: errors.New("Lokale Eingabe benötigt eine explizite Dauer")} }
+			return func() tea.Msg {
+				return actionMsg{err: errors.New(tr("Lokale Eingabe benötigt eine explizite Dauer", "Local input requires an explicit duration"))}
+			}
 		}
 		favorite, err := favoriteBySelector(templates, "#"+parsed.Shortcut)
 		if err != nil {
@@ -239,14 +241,14 @@ func createCmd(input string, templates []protocol.Template, locals *localStore, 
 	return func() tea.Msg {
 		if forceLocal {
 			if locals == nil {
-				return actionMsg{err: errors.New("lokale Timer nicht verfügbar")}
+				return actionMsg{err: errors.New(tr("lokale Timer nicht verfügbar", "Local timers unavailable"))}
 			}
 			t := locals.create(parsed.Duration, parsed.Name)
-			return actionMsg{info: "Lokaler Timer gestartet", started: &t, stayInOverview: overview}
+			return actionMsg{info: tr("Lokaler Timer gestartet", "Local timer started"), started: &t, stayInOverview: overview}
 		}
 		var t protocol.TimerView
 		err := request("POST", "/api/timers", map[string]string{"duration": parsed.Duration.String(), "name": parsed.Name}, &t)
-		return actionMsg{err: err, info: "Timer gestartet", started: &t, stayInOverview: overview}
+		return actionMsg{err: err, info: tr("Timer gestartet", "Timer started"), started: &t, stayInOverview: overview}
 	}
 }
 
@@ -322,7 +324,7 @@ func (m tuiModel) checkWatched(freshRemote bool) tuiModel {
 		}
 	}
 	m.pendingWatch = false
-	m.message = "Timer nicht mehr vorhanden – Abschluss unbekannt"
+	m.message = tr("Timer nicht mehr vorhanden – Abschluss unbekannt", "Timer no longer present – completion unknown")
 	if m.cliLaunch {
 		m.exitErr = errors.New(m.message)
 		return m
@@ -429,7 +431,7 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, pulse()
 	case actionMsg:
 		if x.err != nil {
-			m.message = x.err.Error()
+			m.message = ErrorText(x.err)
 		} else {
 			m.message = ""
 			m = m.refreshLocal()
@@ -532,7 +534,7 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if key == "x" && m.mode != watchMode {
 			if t := m.target(); t != nil && (t.Status == "running" || t.Status == "paused") {
 				if !t.Local && !m.serverOnline() {
-					m.message = "Server offline – Aktion nicht gesendet"
+					m.message = tr("Server offline – Aktion nicht gesendet", "Server offline – action not sent")
 					return m, nil
 				}
 				m.previousMode = m.mode
@@ -568,7 +570,7 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// Repeats from the shared server in connected mode; from the
 			// process-local completion state in standalone TUI mode.
 			if !m.localOnly && !m.serverOnline() {
-				m.message = "Server offline – Wiederholen nicht gesendet"
+				m.message = tr("Server offline – Wiederholen nicht gesendet", "Server offline – repeat not sent")
 				return m, nil
 			}
 			return m, repeatCmd(m.locals, m.localOnly)
@@ -584,12 +586,12 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if len(shortcut) == 1 && shortcut[0] >= '0' && shortcut[0] <= '9' {
 			if m.localOnly {
-				m.message = "Keine Serverfavoriten im lokalen Modus"
+				m.message = tr("Keine Serverfavoriten im lokalen Modus", "No server favorites in local mode")
 				return m, nil
 			}
 			favorite, err := favoriteBySelector(m.snap.Templates, "#"+shortcut)
 			if err != nil {
-				m.message = err.Error()
+				m.message = ErrorText(err)
 				return m, nil
 			}
 			return m.favorite(*favorite, stay)
@@ -637,7 +639,7 @@ func drawTimer(b *strings.Builder, t protocol.TimerView, now time.Time, width in
 	if urgent {
 		colorStart, colorEnd = "\x1b[1;31m", "\x1b[0m"
 	}
-	label := "HAUPTTIMER"
+	label := tr("HAUPTTIMER", "MAIN TIMER")
 	if large {
 		label = "COUNTDOWN"
 	}
@@ -657,7 +659,7 @@ func drawTimer(b *strings.Builder, t protocol.TimerView, now time.Time, width in
 	}
 	b.WriteString("\n  " + colorStart + progressBar(frac, min(max(8, width-8), 50)) + colorEnd + "\n")
 	if t.Status == "paused" {
-		b.WriteString("  PAUSIERT\n")
+		b.WriteString(tr("  PAUSIERT\n", "  PAUSED\n"))
 	}
 }
 func shortName(name string, limit int) string {

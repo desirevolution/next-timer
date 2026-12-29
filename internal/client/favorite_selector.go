@@ -2,6 +2,7 @@ package client
 
 import (
 	"errors"
+	"fmt"
 	"github.com/desirevolution/next-timer/internal/protocol"
 	"strings"
 )
@@ -19,7 +20,7 @@ func favoriteBySelector(templates []protocol.Template, selector string) (*protoc
 				return &templates[i], nil
 			}
 		}
-		return nil, errors.New("Kein Favorit für " + selector + " zugewiesen")
+		return nil, fmt.Errorf(tr("Kein Favorit für %s zugewiesen", "No favorite assigned to %s"), selector)
 	}
 	for i := range templates {
 		if templates[i].ID == selector {
@@ -30,13 +31,13 @@ func favoriteBySelector(templates []protocol.Template, selector string) (*protoc
 	for i := range templates {
 		if strings.EqualFold(templates[i].Name, selector) {
 			if match != nil {
-				return nil, errors.New("Favoritenname ist mehrdeutig; bitte vollständige ID oder zugewiesene #Nummer verwenden (siehe nexttimer favorites)")
+				return nil, errors.New(tr("Favoritenname ist mehrdeutig; bitte vollständige ID oder zugewiesene #Nummer verwenden (siehe nexttimer favorites)", "Ambiguous favorite name; use the full ID or assigned #number (see nexttimer favorites)"))
 			}
 			match = &templates[i]
 		}
 	}
 	if match == nil {
-		return nil, errors.New("Favorit nicht gefunden")
+		return nil, errors.New(tr("Favorit nicht gefunden", "Favorite not found"))
 	}
 	return match, nil
 }
