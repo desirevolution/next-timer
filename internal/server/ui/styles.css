@@ -364,3 +364,61 @@ kbd{display:inline-block;border:1px solid #5d748a;border-radius:5px;padding:2px 
 .progress-sound-preview{display:flex;flex-wrap:wrap;gap:8px}
 .progress-sound-preview button{min-height:44px;flex:1 1 170px}
 .progress-audio-warning{color:var(--red, #ffa0aa)!important;font-size:.82rem}
+
+/* R5.1: local Lucide symbols, touch-friendly controls and compact idle view. */
+.icon-sprite{position:absolute;width:0;height:0;overflow:hidden;pointer-events:none}
+.icon{display:inline-block;width:20px;height:20px;flex-shrink:0;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.logo .icon{width:26px;height:26px}
+.logo,.header-settings,.focus-arrow,.tone-preview,.dialog-close,.group-actions button,.sort-actions button,#recent-toggle{min-width:44px;min-height:44px}
+.control-symbol .icon{width:30px;height:30px}
+.focus-timer-content{container-type:inline-size}
+.clock{font-size:clamp(1.65rem,30cqi,6.7rem)}
+.clock[data-long]{font-size:clamp(1.25rem,18cqi,6.7rem)}
+#quick-start,.fav-header-actions button,.hero-footer button,.group-rename-button,.progress-sound-preview button,#settings-shortcuts{display:inline-flex;align-items:center;justify-content:center;gap:6px}
+#sort-mobile-label,.mobile-app-details{display:none}
+.quick-toolbar{position:relative;margin-top:8px}
+.quick-presets{padding:0 50px 0 0;gap:6px;flex-wrap:wrap;overflow:visible}
+.quick-presets button{min-width:44px;min-height:44px;padding:5px 9px}
+.quick-options{margin:0;padding:0;border:0}
+.quick-options>summary{list-style:none;position:absolute;top:0;right:0;display:grid;place-items:center;width:44px;height:44px;padding:0;border:1px solid var(--stroke);border-radius:12px;background:var(--panel2)}
+.quick-options>summary::-webkit-details-marker{display:none}
+.quick-options[open]{margin-top:10px;padding-top:8px;border-top:1px solid var(--stroke)}
+.quick-options>summary.has-options{color:var(--accent);border-color:var(--accent);background:#254238}
+.quick-options>summary.has-options::after{content:'';position:absolute;top:5px;right:5px;width:7px;height:7px;border-radius:50%;background:var(--accent)}
+.quick-options[open]>summary{margin:0}
+.focus-panel.idle{padding:0}
+.focus-panel.idle>.heading,.focus-panel.idle .focus-carousel{display:none}
+.focus-panel.idle .repeat-idle{margin:0}
+.focus-panel.idle .repeat-idle button{width:100%;border:0;background:transparent;padding:12px 16px;min-height:50px}
+.repeat-key{margin-left:auto}
+#recent-toggle{width:44px;top:1px;bottom:1px;right:1px}
+.recent-heading button,.group-quick-button,.alarm-item button,.alarm-banner-head button,.favorite-group-heading .group-rename-button{min-height:44px;min-width:44px}
+@media(max-width:600px){
+  .app-header{position:relative;flex-wrap:nowrap;gap:8px}
+  .brand{gap:8px;min-width:0}
+  .brand h1{font-size:1.2rem}
+  .app-version,#open-shortcuts,#sort-desktop-label{display:none}
+  #sort-mobile-label,.mobile-app-details{display:block}
+  .header-actions{gap:10px;flex-shrink:0}
+  .connection{gap:0}
+  .connection #connect{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .app-header:has(#live.off){padding-bottom:23px}
+  .connection:has(#live.off) #connect{position:absolute;left:0;bottom:0;width:auto;height:auto;clip-path:none;white-space:normal;color:var(--warn)}
+  .fav-heading{align-items:center;flex-wrap:nowrap}
+  .fav-header-actions{width:auto;display:flex;flex-wrap:nowrap;gap:6px}
+  .fav-header-actions button{width:auto;min-width:44px;padding:8px}
+  .quick-presets{gap:3px}
+  .quick-presets button{padding:5px 5px}
+  .focus-arrow{flex-basis:44px}
+  .control-symbol .icon{width:26px;height:26px}
+}
+@media(max-width:360px){
+  .quick-toolbar{margin-inline:-7px}
+  .quick-presets{padding-right:48px;gap:2px}
+  .fav-header-actions button>span{display:none!important}
+  #quick-start{min-width:44px;padding:8px}
+  #quick-start>span{display:none}
+  #quick-start .icon{width:22px;height:22px}
+  .hero-footer .timer-favorite{min-width:44px}
+  .hero-footer .timer-favorite>span{display:none}
+}

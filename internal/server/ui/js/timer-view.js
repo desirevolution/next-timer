@@ -1,4 +1,4 @@
-export function createTimerView({$,L,STANDALONE,esc,fmt,durationLabel,button,remaining}) {
+export function createTimerView({$,L,STANDALONE,esc,fmt,durationLabel,button,remaining,icon}) {
   let previousOtherCount=0, renderedTimerKey='';
   function drawFocus(focus,timers,last){
     // The timer display is informational, never a focusable control.
@@ -12,21 +12,25 @@ export function createTimerView({$,L,STANDALONE,esc,fmt,durationLabel,button,rem
     $('hero-origin').hidden=STANDALONE||!focus?.local;
     $('hero-controls').hidden=!focus;
     $('focus-panel').classList.toggle('idle',!focus);
-    $('repeat-idle').hidden=!last;
+    $('focus-panel').hidden=!focus&&!last;
+    $('repeat-idle').hidden=!!focus||!last;
     if(last){
       $('repeat-last-label').textContent=L('{name} · {duration} wiederholen',
         {name:last.name,duration:durationLabel(last.duration)});
       $('repeat-last').setAttribute('aria-label',L('Letzten Timer {name} wiederholen',{name:last.name}));
     }
     for (const action of ['hero-minus','hero-toggle','hero-plus','hero-stop','hero-favorite']) $(action).dataset.id=focus?.id||'';
-    if(focus){$('hero-toggle').dataset.action=focus.status==='paused'?'resume':'pause';$('toggle-symbol').textContent=focus.status==='paused'?'▶':'Ⅱ';$('toggle-label').textContent=focus.status==='paused'?'Weiter':'Pause';}
+    if(focus){$('hero-toggle').dataset.action=focus.status==='paused'?'resume':'pause';$('toggle-symbol').querySelector('use').setAttribute('href',focus.status==='paused'?'#icon-play':'#icon-pause');$('toggle-label').textContent=focus.status==='paused'?'Weiter':'Pause';}
   }
 
   function updateClock(focus,byID){
     const ms=focus?remaining(focus):0;
     $('focus-panel').classList.toggle('urgent',focus?.status==='running' && ms<=10000);
     const label=focus?fmt(ms):'--:--';
-    if($('hero-time').textContent!==label) $('hero-time').textContent=label;
+    if($('hero-time').textContent!==label){
+      $('hero-time').textContent=label;
+      $('hero-time').toggleAttribute('data-long',label.length>5);
+    }
     const percent=focus?.duration_ms>0?Math.round(100*Math.max(0,Math.min(1,1-ms/focus.duration_ms))):0;
     if($('hero-progress').getAttribute('aria-valuenow')!==String(percent)){
       $('hero-bar').style.width=percent+'%';
@@ -50,7 +54,7 @@ export function createTimerView({$,L,STANDALONE,esc,fmt,durationLabel,button,rem
     const key=JSON.stringify(timers.map(t=>[t.id,t.name,t.local,t.status]));
     if(key===renderedTimerKey)return;
     renderedTimerKey=key;
-    $('timers').innerHTML=timers.length?timers.map(t=>`<div class="timer-row"><button type="button" class="timer-show" data-action="show-timer" data-id="${esc(t.id)}" title="Diesen Timer groß anzeigen"><strong data-i18n-ignore>${esc(t.name)}</strong><span class="timer-meta">${t.local&&!STANDALONE?'Nur in diesem Browser · ':''}${t.status==='paused'?'Pausiert':'Läuft'} · Anzeigen</span></button><div class="timer-right"><span class="remaining" data-time="${esc(t.id)}">${fmt(remaining(t))}</span>${t.status==='running'?button('pause','Ⅱ',t.id,'Pausieren'):t.status==='paused'?button('resume','▶',t.id,'Fortsetzen'):''}${t.status!=='finished'?button('adjust','+1m',t.id,'Eine Minute hinzufügen'):''}${button('save-as-favorite','☆',t.id,'Als Favorit speichern','timer-favorite-icon')}${button('stop','×',t.id,'Timer beenden','danger')}</div></div>`).join(''):'<p class="empty">Keine weiteren Timer.</p>';
+    $('timers').innerHTML=timers.length?timers.map(t=>`<div class="timer-row"><button type="button" class="timer-show" data-action="show-timer" data-id="${esc(t.id)}" title="Diesen Timer groß anzeigen"><strong data-i18n-ignore>${esc(t.name)}</strong><span class="timer-meta">${t.local&&!STANDALONE?'Nur in diesem Browser · ':''}${t.status==='paused'?'Pausiert':'Läuft'} · Anzeigen</span></button><div class="timer-right"><span class="remaining" data-time="${esc(t.id)}">${fmt(remaining(t))}</span>${t.status==='running'?button('pause',icon('pause'),t.id,'Pausieren'):t.status==='paused'?button('resume',icon('play'),t.id,'Fortsetzen'):''}${t.status!=='finished'?button('adjust','+1m',t.id,'Eine Minute hinzufügen'):''}${button('save-as-favorite',icon('star'),t.id,'Als Favorit speichern','timer-favorite-icon')}${button('stop',icon('x'),t.id,'Timer beenden','danger')}</div></div>`).join(''):'<p class="empty">Keine weiteren Timer.</p>';
   }
   return {drawFocus,drawOthers,updateClock};
 }

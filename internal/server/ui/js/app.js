@@ -1,14 +1,14 @@
-import {createStateSync} from './state.js?v=47';
-import {createTimerView} from './timer-view.js?v=47';
-import {createFavoritesView} from './favorites.js?v=47';
-import {initProgressSettings} from './settings.js?v=47';
-import {initShortcuts} from './shortcuts.js?v=47';
-import {RecentTimers} from './recent-timers.js?v=47';
-import {enableFavoriteSorting} from './favorite-sort.js?v=47';
-import {createStandaloneAPI} from './standalone-store.js?v=47';
-import {LocalTimers, durationMilliseconds, formatDurationText} from './local-timers.js?v=47';
-import {parseQuickTimer,parseQuickInput} from './quick-timer.js?v=47';
-import {alertFinished, initBrowserAlarms, getDefaults, saveDefaults, permission, requestNotifications, unlockAudio, playFinishSound} from './alerts.js?v=47';
+import {createStateSync} from './state.js?v=48';
+import {createTimerView} from './timer-view.js?v=48';
+import {createFavoritesView} from './favorites.js?v=48';
+import {initProgressSettings} from './settings.js?v=48';
+import {initShortcuts} from './shortcuts.js?v=48';
+import {RecentTimers} from './recent-timers.js?v=48';
+import {enableFavoriteSorting} from './favorite-sort.js?v=48';
+import {createStandaloneAPI} from './standalone-store.js?v=48';
+import {LocalTimers, durationMilliseconds, formatDurationText} from './local-timers.js?v=48';
+import {parseQuickTimer,parseQuickInput} from './quick-timer.js?v=48';
+import {alertFinished, initBrowserAlarms, getDefaults, saveDefaults, permission, requestNotifications, unlockAudio, playFinishSound} from './alerts.js?v=48';
 
 const $ = id => document.getElementById(id);
 const STANDALONE = document.documentElement.dataset.mode === 'standalone';
@@ -80,6 +80,9 @@ const {reload, mutate, apply, reconnect} = createStateSync(api, state => {
   }
   combine();
 });
+function icon(name) {
+  return `<svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-${name}"/></svg>`;
+}
 function button(action,label,id,title,extra='') {
   return `<button type="button" data-action="${action}" data-id="${esc(id)}" class="${extra}" aria-label="${esc(title)}" title="${esc(title)}">${label}</button>`;
 }
@@ -120,10 +123,10 @@ async function repeatLast(){
   }
   return startTimer(last.duration,last.name,null,{browser_only:true,sound:last.sound,notify:last.notify,alarm:last.alarm??null});
 }
-const {render:renderFavorites,highlightGroupPicks}=createFavoritesView({$,L,STANDALONE,esc,durationLabel,button});
+const {render:renderFavorites,highlightGroupPicks}=createFavoritesView({$,L,STANDALONE,esc,durationLabel,button,icon});
 function drawFavorites(force=false){renderFavorites(current,sorting,dragSort,force);}
 $('edit-group').addEventListener('input',()=>highlightGroupPicks('edit'));
-const view=createTimerView({$,L,STANDALONE,esc,fmt,durationLabel,button,remaining});
+const view=createTimerView({$,L,STANDALONE,esc,fmt,durationLabel,button,remaining,icon});
 function refreshTime(focus=focusTimer()){
   progressScheduler.update(current.timers||[],skew,serverAudioReady);
   view.updateClock(focus,byID);
@@ -181,6 +184,7 @@ function profileForm(prefix,alarm=null) {
   $(prefix+'volume').value=Math.round(value.volume*100);
   $(prefix+'volume-label').value=`${Math.round(value.volume*100)} %`;
   $(prefix+'alarm-fields').hidden=!custom;
+  if(prefix==='timer-')updateQuickOptions();
 }
 function profileValues(prefix) {
   if(!$(prefix+'alarm-custom').checked)return null;
@@ -191,6 +195,16 @@ function profileValues(prefix) {
 function formOptions(prefix) {
   return {browser_only:STANDALONE||$(prefix+'browser-only').checked,alarm:profileValues(prefix)};
 }
+function updateQuickOptions() {
+  const options=recentChoice?.options||formOptions('timer-');
+  const active=(!STANDALONE&&options.browser_only)||!!options.alarm;
+  const toggle=$('quick-options-toggle');
+  toggle.classList.toggle('has-options',active);
+  const label=active?'Optionen (Sonderoptionen aktiv)':'Optionen';
+  toggle.setAttribute('aria-label',label);
+  toggle.title=label;
+}
+$('quick-options').addEventListener('change',updateQuickOptions);
 const globalControls=['tone','repeat','visual','system','volume'];
 function showGlobalDefaults(){
   const v=getDefaults();
@@ -279,11 +293,11 @@ function drawRecent() {
   $('recent-toggle').setAttribute('aria-expanded',String(recentOpen));
   $('recent-toggle').disabled=!entries.length;
   $('recent-popover').hidden=!recentOpen||!entries.length;
-  const markup=entries.map((entry,i)=>`<button type="button" class="recent-entry${recentIndex===i?' selected':''}" data-recent-index="${i}" aria-label="${esc(L('Timer {name} erneut starten',{name:entry.name||durationLabel(entry.duration)}))}"><span class="recent-entry-name" data-i18n-ignore>${esc(entry.name||L('Ohne Namen'))}</span><span class="recent-entry-duration">${esc(durationLabel(entry.duration))}</span><span class="recent-entry-play" aria-hidden="true">▶</span></button>`).join('');
+  const markup=entries.map((entry,i)=>`<button type="button" class="recent-entry${recentIndex===i?' selected':''}" data-recent-index="${i}" aria-label="${esc(L('Timer {name} erneut starten',{name:entry.name||durationLabel(entry.duration)}))}"><span class="recent-entry-name" data-i18n-ignore>${esc(entry.name||L('Ohne Namen'))}</span><span class="recent-entry-duration">${esc(durationLabel(entry.duration))}</span><span class="recent-entry-play" aria-hidden="true">${icon('play')}</span></button>`).join('');
   if(markup!==recentMarkup){list.innerHTML=markup;recentMarkup=markup;}
 }
 function closeRecent() {recentOpen=false;drawRecent();}
-function resetRecentSelection(){recentIndex=-1;recentChoice=null;}
+function resetRecentSelection(){recentIndex=-1;recentChoice=null;updateQuickOptions();}
 // The input shows the stored duration in its canonical notation, not the raw
 // storage form ("180000ms" or Go's "3m0s") that the history entry carries.
 const recentValue = entry => `${formatDurationText(entry.duration)}${entry.name?' '+entry.name:''}`;
@@ -301,6 +315,7 @@ function stepRecent(direction){
     if(recentIndex<0){resetRecentSelection();setQuickValue(recentDraft);drawRecent();return true;}
   }
   recentChoice=entries[recentIndex];
+  updateQuickOptions();
   setQuickValue(recentValue(recentChoice));
   drawRecent();
   return true;
@@ -460,7 +475,7 @@ window.visualViewport?.addEventListener('scroll',updateDialogViewport);
 window.addEventListener('resize',updateDialogViewport);
 updateDialogViewport();
 $('open-settings').addEventListener('click',()=>{$('settings-dialog').showModal();updateDialogViewport();});
-$('open-shortcuts').addEventListener('click',()=>$('shortcuts-dialog').showModal());
+for(const id of ['open-shortcuts','settings-shortcuts'])$(id).addEventListener('click',()=>$('shortcuts-dialog').showModal());
 document.querySelectorAll('[data-close-dialog]').forEach(button=>button.addEventListener('click',()=>$(button.dataset.closeDialog).close()));
 let pendingConfirmation=null;
 function confirmAction({title,description,label='Bestätigen',run,danger=true}) {

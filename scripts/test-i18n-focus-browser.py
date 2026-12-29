@@ -18,7 +18,7 @@ with sync_playwright() as pw:
         page.evaluate("""() => {window._localStorage = new Map();Object.defineProperty(window,'localStorage',{value:{getItem:k=>_localStorage.get(k)??null,setItem:(k,v)=>_localStorage.set(k,''+v),removeItem:k=>_localStorage.delete(k)}})}""")
         page.add_script_tag(content=i18n)
         page.add_script_tag(content=bundle)
-        page.wait_for_function("document.documentElement.lang==='en' && document.querySelector('#quick-title').textContent==='New timer'")
+        page.wait_for_function("document.documentElement.lang==='en' && document.querySelector('.quick-panel').getAttribute('aria-label')==='New timer'")
         assert page.locator('#quick-input').get_attribute('placeholder')=='e.g. 5m Tea or #1'
         assert not page.locator('#quick-hint').count() and not page.locator('#focus-keyboard-hint').count()
         page.locator('#open-settings').click()
@@ -35,7 +35,7 @@ with sync_playwright() as pw:
         # The timer's own name must never change after switching languages.
         page.locator('#open-settings').click()
         page.locator('#language-select').select_option('en')
-        page.wait_for_function("document.querySelector('#quick-title').textContent==='New timer'")
+        page.wait_for_function("document.querySelector('.quick-panel').getAttribute('aria-label')==='New timer'")
         assert page.locator('#hero-name').inner_text()=='Pausiert'
         assert page.locator('#settings-title').inner_text()=='Settings'
         page.locator('[data-close-dialog="settings-dialog"]').first.click()

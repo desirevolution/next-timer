@@ -130,9 +130,14 @@ with sync_playwright() as pw:
         assert page.locator('#shortcuts-dialog').evaluate('el=>el.open')
         page.keyboard.press('Escape')
         assert not page.locator('#shortcuts-dialog').evaluate('el=>el.open')
-        page.locator('#open-shortcuts').click()
+        if width <= 600:
+            page.locator('#open-settings').click()
+            page.locator('#settings-shortcuts').click()
+        else:
+            page.locator('#open-shortcuts').click()
         assert page.locator('#shortcuts-dialog').evaluate('el=>el.open')
         page.keyboard.press('Escape')
+        if width <= 600: page.locator("[data-close-dialog=settings-dialog]").first.click()
         # The shared confirmation dialog is also used for deleting favorites.
         # Arrow navigation is deliberately not attached to editor dialogs.
         page.locator('#sort-toggle').click()

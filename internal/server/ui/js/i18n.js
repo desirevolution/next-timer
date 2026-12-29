@@ -5,6 +5,10 @@
   'use strict';
   const KEY = 'nexttimer.language.v1';
   const translations = {
+    'Optionen (Sonderoptionen aktiv)':'Options (custom options active)',
+    'App':'App','Version':'Version','Start':'Start','Favorit':'Favorite',
+    'Favoriten bearbeiten':'Edit favorites','Bearbeiten':'Edit','Fertig':'Done',
+    'Signale testen':'Test cues','Ticken testen':'Test ticking','Umbenennen':'Rename',
     // Shared shell / quick start
     'NextTimer auf GitHub öffnen':'Open NextTimer on GitHub',
     'GitHub-Repository öffnen':'Open GitHub repository',

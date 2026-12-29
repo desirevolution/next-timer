@@ -7,37 +7,61 @@
   <title>NextTimer</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="styles.css?v=47">
-  <script defer src="js/i18n.js?v=47"></script>
-  <script type="module" src="js/app.js?v=47"></script>
-  <script defer src="pwa-update.js?v=47"></script>
+  <link rel="stylesheet" href="styles.css?v=48">
+  <script defer src="js/i18n.js?v=48"></script>
+  <script type="module" src="js/app.js?v=48"></script>
+  <script defer src="pwa-update.js?v=48"></script>
 </head>
 <body>
+<!-- Lucide symbols: see icons/LUCIDE-LICENSE.txt (ISC / MIT). -->
+<svg class="icon-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" width="0" height="0">
+  <symbol id="icon-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+  <symbol id="icon-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></symbol>
+  <symbol id="icon-settings" viewBox="0 0 24 24"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="icon-keyboard" viewBox="0 0 24 24"><path d="M10 8h.01"/><path d="M12 12h.01"/><path d="M14 8h.01"/><path d="M16 12h.01"/><path d="M18 8h.01"/><path d="M6 8h.01"/><path d="M7 16h10"/><path d="M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/></symbol>
+  <symbol id="icon-play" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></symbol>
+  <symbol id="icon-pause" viewBox="0 0 24 24"><rect x="14" y="3" width="5" height="18" rx="1"/><rect x="5" y="3" width="5" height="18" rx="1"/></symbol>
+  <symbol id="icon-square" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/></symbol>
+  <symbol id="icon-star" viewBox="0 0 24 24"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></symbol>
+  <symbol id="icon-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+  <symbol id="icon-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="icon-pencil" viewBox="0 0 24 24"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></symbol>
+  <symbol id="icon-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="icon-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="icon-repeat" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></symbol>
+  <symbol id="icon-sliders" viewBox="0 0 24 24"><path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/></symbol>
+  <symbol id="icon-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="icon-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="icon-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="icon-up" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></symbol>
+  <symbol id="icon-arrowdown" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></symbol>
+  <symbol id="icon-grip" viewBox="0 0 24 24"><circle cx="9" cy="12" r="1"/><circle cx="9" cy="5" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="19" r="1"/></symbol>
+</svg>
 <main class="shell">
   <header class="app-header">
-    <div class="brand"><a class="logo" href="https://github.com/desirevolution/next-timer" target="_blank" rel="noopener noreferrer" aria-label="NextTimer auf GitHub öffnen" title="GitHub-Repository öffnen">◷</a><h1>NextTimer</h1><span class="app-version" id="app-version" data-i18n-ignore>__NEXTTIMER_VERSION__</span></div>
-    <div class="header-actions"><div class="connection" aria-live="polite"><span class="dot off" id="live"></span><span id="connect">Verbinde …</span></div><button type="button" id="open-shortcuts" class="header-settings shortcuts-button" aria-label="Tastaturkürzel anzeigen" title="Tastaturkürzel (?)">⌨</button><button type="button" id="open-settings" class="header-settings" aria-label="Einstellungen öffnen" title="Einstellungen">⚙</button></div>
+    <div class="brand"><a class="logo" href="https://github.com/desirevolution/next-timer" target="_blank" rel="noopener noreferrer" aria-label="NextTimer auf GitHub öffnen" title="GitHub-Repository öffnen"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-clock"/></svg></a><h1>NextTimer</h1><span class="app-version" id="app-version" data-i18n-ignore>__NEXTTIMER_VERSION__</span></div>
+    <div class="header-actions"><div class="connection" aria-live="polite"><span class="dot off" id="live"></span><span id="connect">Verbinde …</span></div><button type="button" id="open-shortcuts" class="header-settings shortcuts-button" aria-label="Tastaturkürzel anzeigen" title="Tastaturkürzel (?)"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-keyboard"/></svg></button><button type="button" id="open-settings" class="header-settings" aria-label="Einstellungen öffnen" title="Einstellungen"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-settings"/></svg></button></div>
   </header>
 
   <div id="pwa-update-banner" class="pwa-update-banner" role="status" hidden><div><strong>Eine neue Version von NextTimer ist verfügbar.</strong><span>Aktualisieren, wenn du bereit bist. Laufende lokale Timer bleiben gespeichert.</span></div><div class="update-actions"><button type="button" id="pwa-update-later">Später</button><button type="button" id="pwa-update-now" class="primary-button">Aktualisieren</button></div></div>
   <section id="alarm-banner" class="alarm-banner" role="region" aria-label="Abgelaufene Timer" hidden>
-    <div class="alarm-banner-head"><div class="alarm-heading"><span class="alarm-mark" aria-hidden="true">◷</span><strong>Abgelaufene Timer <span id="alarm-count"></span></strong></div><button type="button" id="alarm-ack-all" hidden>Alle bestätigen</button></div>
+    <div class="alarm-banner-head"><div class="alarm-heading"><span class="alarm-mark" aria-hidden="true"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-clock"/></svg></span><strong>Abgelaufene Timer <span id="alarm-count"></span></strong></div><button type="button" id="alarm-ack-all" hidden>Alle bestätigen</button></div>
     <div id="alarm-list" class="alarm-list" aria-live="polite"></div>
   </section>
-  <section class="panel quick-panel" aria-labelledby="quick-title">
+  <section class="panel quick-panel" aria-label="Neuer Timer">
     <form id="quick-form" novalidate>
-      <h2 id="quick-title">Neuer Timer</h2>
       <div class="quick-row">
         <div class="quick-history">
           <input id="quick-input" type="text" placeholder="z. B. 5m Tee oder #1" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" aria-label="Dauer und optionaler Name" aria-describedby="quick-error">
-          <button id="recent-toggle" type="button" aria-label="Zuletzt verwendete Timer" aria-expanded="false" aria-controls="recent-popover" title="Zuletzt verwendet" disabled>◷</button>
+          <button id="recent-toggle" type="button" aria-label="Zuletzt verwendete Timer" aria-expanded="false" aria-controls="recent-popover" title="Zuletzt verwendet" disabled><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-history"/></svg></button>
           <div id="recent-popover" class="recent-popover" hidden>
             <div class="recent-heading"><strong>Zuletzt verwendet</strong><button type="button" id="recent-clear">Verlauf löschen</button></div>
             <div id="recent-list" class="recent-list"></div>
           </div>
         </div>
-        <button id="quick-start" class="primary-button" type="submit" disabled>▶ Start</button>
+        <button id="quick-start" aria-label="Start" class="primary-button" type="submit" disabled><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-play"/></svg><span>Start</span></button>
       </div>
+      <div class="quick-toolbar">
       <div class="quick-presets" aria-label="Dauer vorgeben">
         <button type="button" data-quick-duration="1m">1m</button>
         <button type="button" data-quick-duration="3m">3m</button>
@@ -45,15 +69,14 @@
         <button type="button" data-quick-duration="10m">10m</button>
         <button type="button" data-quick-duration="25m">25m</button>
       </div>
-      <p id="quick-error" class="quick-error" role="alert" aria-live="polite"></p>
-      <details id="quick-options" class="quick-options"><summary>Optionen</summary>
+      <details id="quick-options" class="quick-options"><summary id="quick-options-toggle" aria-label="Optionen" title="Optionen"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-sliders"/></svg></summary>
         <fieldset class="timer-options"><legend>Timer</legend>
           <label class="check-option"><input id="timer-browser-only" type="checkbox"><span><strong>Nur in diesem Browser</strong><small>Ohne Server, AWTRIX und CLI</small></span></label>
         </fieldset>
         <fieldset class="alarm-form" id="timer-alarm-block"><legend>Browser-Alarm</legend>
           <label class="check-option"><input type="checkbox" id="timer-alarm-custom"><span><strong>Eigene Alarmeinstellungen</strong><small>Nur für den nächsten Timerstart</small></span></label>
           <div class="alarm-fields" id="timer-alarm-fields" hidden>
-            <div><label for="timer-tone">Ton</label><div class="tone-row"><select id="timer-tone"><option value="none">Kein Ton</option><option value="gong">Gong</option><option value="bell">Bell</option><option value="digital">Digital</option><option value="alert">Alert</option></select><button type="button" class="tone-preview" data-preview="timer" aria-label="Ton anhören">▶</button></div></div>
+            <div><label for="timer-tone">Ton</label><div class="tone-row"><select id="timer-tone"><option value="none">Kein Ton</option><option value="gong">Gong</option><option value="bell">Bell</option><option value="digital">Digital</option><option value="alert">Alert</option></select><button type="button" class="tone-preview" data-preview="timer" aria-label="Ton anhören"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-play"/></svg></button></div></div>
             <div><label for="timer-repeat">Wiederholung</label><select id="timer-repeat"><option value="once">Einmal</option><option value="three">Dreimal</option><option value="until_ack">Bis zur Bestätigung</option></select></div>
             <div class="volume-field"><label for="timer-volume">Lautstärke <output id="timer-volume-label">60 %</output></label><input type="range" id="timer-volume" min="0" max="100" step="5" value="60"></div>
             <label class="check-option"><input type="checkbox" id="timer-visual"><span>Rote Hervorhebung</span></label>
@@ -61,30 +84,32 @@
           </div>
         </fieldset>
       </details>
+      </div>
+      <p id="quick-error" class="quick-error" role="alert" aria-live="polite"></p>
     </form>
   </section>
-  <section class="panel focus-panel" aria-labelledby="focus-title" id="focus-panel">
+  <section class="panel focus-panel" aria-label="Timer" id="focus-panel" hidden>
     <div class="heading"><h2 id="focus-title">Timer</h2><div class="focus-heading-meta"><span class="focus-position" id="focus-position" aria-live="polite"></span><span class="pill" id="head-status">Bereit</span></div></div>
     <div class="focus-layout">
       <div class="focus-readout">
         <div class="focus-carousel">
-          <button type="button" id="focus-previous" class="focus-arrow" aria-label="Vorherigen Timer anzeigen" title="Vorheriger Timer (←)" hidden>‹</button>
+          <button type="button" id="focus-previous" class="focus-arrow" aria-label="Vorherigen Timer anzeigen" title="Vorheriger Timer (←)" hidden><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-left"/></svg></button>
           <div class="focus-timer-content">
             <div class="timer-title"><div class="timer-name" id="hero-name">Noch kein Timer aktiv</div></div><div class="timer-origin" id="hero-origin" hidden>Nur in diesem Browser · nicht auf AWTRIX</div>
             <div class="clock" id="hero-time">--:--</div>
           </div>
-          <button type="button" id="focus-next" class="focus-arrow" aria-label="Nächsten Timer anzeigen" title="Nächster Timer (→)" hidden>›</button>
+          <button type="button" id="focus-next" class="focus-arrow" aria-label="Nächsten Timer anzeigen" title="Nächster Timer (→)" hidden><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-right"/></svg></button>
         </div>
-        <div id="repeat-idle" class="repeat-idle" hidden><button type="button" id="repeat-last" data-action="repeat-last" title="Letzten beendeten Timer wiederholen">↻ <span id="repeat-last-label" data-i18n-ignore></span> <span class="repeat-key" aria-hidden="true">R</span></button></div>
+        <div id="repeat-idle" class="repeat-idle" hidden><button type="button" id="repeat-last" data-action="repeat-last" title="Letzten beendeten Timer wiederholen"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-repeat"/></svg> <span id="repeat-last-label" data-i18n-ignore></span> <span class="repeat-key" aria-hidden="true">R</span></button></div>
         <div class="progress"><div class="bar" role="progressbar" aria-label="Fortschritt des Haupttimers" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="hero-progress"><div id="hero-bar"></div></div></div>
       </div>
       <div class="hero-controls" id="hero-controls" hidden>
         <div class="control-trio">
-          <button class="control-button" type="button" data-action="adjust" data-delta="-1m" id="hero-minus"><span class="control-symbol" aria-hidden="true">−</span><span>1 Min.</span></button>
-          <button class="control-button primary-control" type="button" data-action="pause" id="hero-toggle"><span class="control-symbol" id="toggle-symbol" aria-hidden="true">Ⅱ</span><span id="toggle-label">Pause</span></button>
-          <button class="control-button" type="button" data-action="adjust" data-delta="+1m" id="hero-plus"><span class="control-symbol" aria-hidden="true">+</span><span>1 Min.</span></button>
+          <button class="control-button" type="button" data-action="adjust" data-delta="-1m" id="hero-minus"><span class="control-symbol" aria-hidden="true"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-minus"/></svg></span><span>1 Min.</span></button>
+          <button class="control-button primary-control" type="button" data-action="pause" id="hero-toggle"><span class="control-symbol" id="toggle-symbol" aria-hidden="true"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-pause"/></svg></span><span id="toggle-label">Pause</span></button>
+          <button class="control-button" type="button" data-action="adjust" data-delta="+1m" id="hero-plus"><span class="control-symbol" aria-hidden="true"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-plus"/></svg></span><span>1 Min.</span></button>
         </div>
-        <div class="hero-footer"><button class="stop-button" type="button" data-action="stop" id="hero-stop">■ Timer beenden</button><button class="timer-favorite" type="button" data-action="save-as-favorite" id="hero-favorite" aria-label="Als Favorit speichern" title="Als Favorit speichern">☆ Favorit</button></div>
+        <div class="hero-footer"><button class="stop-button" type="button" data-action="stop" id="hero-stop"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-square"/></svg><span>Timer beenden</span></button><button class="timer-favorite" type="button" data-action="save-as-favorite" id="hero-favorite" aria-label="Als Favorit speichern" title="Als Favorit speichern"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-star"/></svg><span>Favorit</span></button></div>
       </div>
     </div>
   </section>
@@ -92,22 +117,22 @@
   <section class="panel fav-panel" aria-labelledby="fav-title">
     <div class="heading fav-heading">
       <div><h2 id="fav-title">Favoriten <span class="count" id="fav-count">0</span></h2><p class="subtle" id="fav-hint" hidden></p></div>
-      <div class="fav-header-actions"><button type="button" id="new-favorite" class="primary-button">＋ Favorit</button><button type="button" id="sort-toggle" class="secondary-button" aria-pressed="false">✎ Bearbeiten</button></div>
+      <div class="fav-header-actions"><button type="button" id="new-favorite" class="primary-button" aria-label="Favorit hinzufügen"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-plus"/></svg><span>Favorit</span></button><button type="button" id="sort-toggle" class="secondary-button" aria-label="Favoriten bearbeiten" aria-pressed="false"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-pencil"/></svg><span id="sort-desktop-label">Favoriten bearbeiten</span><span id="sort-mobile-label">Bearbeiten</span></button></div>
     </div>
     <div class="favorites" id="favorites"></div>
     <div class="sort-status" id="sort-status" role="status" aria-live="polite"></div>
   </section>
 
   <details class="panel extra-panel" id="others-section">
-    <summary><span>Weitere Timer <span class="count" id="timer-count">0</span></span><span class="chevron" aria-hidden="true">⌄</span></summary>
+    <summary><span>Weitere Timer <span class="count" id="timer-count">0</span></span><span class="chevron" aria-hidden="true"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-down"/></svg></span></summary>
     <div id="timers"><p class="empty">Keine weiteren Timer.</p></div>
   </details>
   <dialog id="settings-dialog" class="edit-dialog settings-dialog" aria-labelledby="settings-title">
-    <div class="dialog-heading"><h2 id="settings-title">Einstellungen</h2><button type="button" class="dialog-close" data-close-dialog="settings-dialog" aria-label="Schließen">×</button></div>
-    <div class="dialog-scroll settings-scroll"><details class="settings-section" id="settings-alarm-section" open><summary>Browser-Alarme</summary>
+    <div class="dialog-heading"><h2 id="settings-title">Einstellungen</h2><button type="button" class="dialog-close" data-close-dialog="settings-dialog" aria-label="Schließen"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-x"/></svg></button></div>
+    <div class="dialog-scroll settings-scroll"><section class="settings-section mobile-app-details"><h3>App</h3><p>Version <span data-i18n-ignore>__NEXTTIMER_VERSION__</span></p><button type="button" id="settings-shortcuts" class="secondary-button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-keyboard"/></svg><span>Tastaturkürzel anzeigen</span></button></section><details class="settings-section" id="settings-alarm-section" open><summary>Browser-Alarme</summary>
       <p class="subtle">Standardwerte für diesen Browser. Favoriten können eigene Einstellungen haben.</p>
       <div class="alarm-fields settings-fields">
-        <div><label for="global-tone">Ton</label><div class="tone-row"><select id="global-tone"><option value="none">Kein Ton</option><option value="gong">Gong</option><option value="bell">Bell</option><option value="digital">Digital</option><option value="alert">Alert</option></select><button type="button" class="tone-preview" data-preview="global" aria-label="Ton anhören">▶</button></div></div>
+        <div><label for="global-tone">Ton</label><div class="tone-row"><select id="global-tone"><option value="none">Kein Ton</option><option value="gong">Gong</option><option value="bell">Bell</option><option value="digital">Digital</option><option value="alert">Alert</option></select><button type="button" class="tone-preview" data-preview="global" aria-label="Ton anhören"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-play"/></svg></button></div></div>
         <div><label for="global-repeat">Wiederholung</label><select id="global-repeat"><option value="once">Einmal</option><option value="three">Dreimal</option><option value="until_ack">Bis zur Bestätigung</option></select></div>
         <div class="volume-field"><label for="global-volume">Lautstärke <output id="global-volume-label">60 %</output></label><input type="range" id="global-volume" min="0" max="100" step="5" value="60"></div>
         <label class="check-option"><input type="checkbox" id="global-visual" checked><span>Rote Hervorhebung</span></label>
@@ -127,7 +152,7 @@
       </div>
       <label class="check-option"><input type="checkbox" id="progress-ticking"><span><strong>Countdown-Ticken</strong><small>Leises Ticken in den letzten 10 Sekunden</small></span></label>
       <div class="volume-field progress-sound-volume"><label for="progress-volume">Lautstärke <output id="progress-volume-label">35 %</output></label><input type="range" id="progress-volume" min="0" max="100" step="5" value="35"></div>
-      <div class="progress-sound-preview"><button type="button" class="secondary-button" id="preview-progress-milestones">▶ Signale testen</button><button type="button" class="secondary-button" id="preview-progress-ticking">▶ Ticken testen</button></div>
+      <div class="progress-sound-preview"><button type="button" class="secondary-button" id="preview-progress-milestones"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-play"/></svg><span>Signale testen</span></button><button type="button" class="secondary-button" id="preview-progress-ticking"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-play"/></svg><span>Ticken testen</span></button></div>
       <p class="subtle progress-audio-warning" id="progress-audio-warning" role="status" hidden>Audio ist im Browser blockiert. Bitte einen Test-Button drücken, um den Ton freizugeben.</p>
     </section>
     <section class="settings-section" id="backup-settings" hidden></section>
@@ -150,7 +175,7 @@
   </dialog>
   <dialog id="favorite-dialog" class="edit-dialog" aria-labelledby="dialog-title">
     <form id="edit-form" class="dialog-form" novalidate>
-      <div class="dialog-heading"><h2 id="dialog-title">Neuer Favorit</h2><button type="button" class="dialog-close" data-close-dialog="favorite-dialog" aria-label="Schließen">×</button></div>
+      <div class="dialog-heading"><h2 id="dialog-title">Neuer Favorit</h2><button type="button" class="dialog-close" data-close-dialog="favorite-dialog" aria-label="Schließen"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-x"/></svg></button></div>
       <div class="dialog-main">
         <div class="dialog-field"><label for="edit-name">Name</label><input id="edit-name" maxlength="80" required autocomplete="off" placeholder="z. B. Kaffee"></div>
         <div class="dialog-field"><label for="edit-duration">Dauer</label><input id="edit-duration" required placeholder="z. B. 5m oder 1h 30m" autocomplete="off"></div>
@@ -159,7 +184,7 @@
         <details id="favorite-alarm-details" class="dialog-optional"><summary>Browser-Alarm <span class="optional-hint">Globale Einstellungen</span></summary>
           <label class="check-option"><input type="checkbox" id="edit-alarm-custom"><span><strong>Eigene Alarmeinstellungen</strong><small>Sonst gelten die Einstellungen dieses Browsers.</small></span></label>
           <div class="alarm-fields" id="edit-alarm-fields" hidden>
-            <div><label for="edit-tone">Ton</label><div class="tone-row"><select id="edit-tone"><option value="none">Kein Ton</option><option value="gong">Gong</option><option value="bell">Bell</option><option value="digital">Digital</option><option value="alert">Alert</option></select><button type="button" class="tone-preview" data-preview="edit" aria-label="Ton anhören">▶</button></div></div>
+            <div><label for="edit-tone">Ton</label><div class="tone-row"><select id="edit-tone"><option value="none">Kein Ton</option><option value="gong">Gong</option><option value="bell">Bell</option><option value="digital">Digital</option><option value="alert">Alert</option></select><button type="button" class="tone-preview" data-preview="edit" aria-label="Ton anhören"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-play"/></svg></button></div></div>
             <div><label for="edit-repeat">Wiederholung</label><select id="edit-repeat"><option value="once">Einmal</option><option value="three">Dreimal</option><option value="until_ack">Bis zur Bestätigung</option></select></div>
             <div class="volume-field"><label for="edit-volume">Lautstärke <output id="edit-volume-label">60 %</output></label><input type="range" id="edit-volume" min="0" max="100" step="5" value="60"></div>
             <label class="check-option"><input type="checkbox" id="edit-visual"><span>Rote Hervorhebung</span></label>
@@ -179,7 +204,7 @@
     <div class="form-actions edit-actions dialog-footer"><button type="button" id="confirm-cancel">Abbrechen</button><button type="button" id="confirm-ok" class="danger-button">Löschen</button></div>
   </dialog>
   <dialog id="shortcuts-dialog" class="edit-dialog shortcuts-dialog" aria-labelledby="shortcuts-title">
-    <div class="dialog-heading"><h2 id="shortcuts-title">Tastatursteuerung</h2><button type="button" class="dialog-close" data-close-dialog="shortcuts-dialog" aria-label="Schließen">×</button></div>
+    <div class="dialog-heading"><h2 id="shortcuts-title">Tastatursteuerung</h2><button type="button" class="dialog-close" data-close-dialog="shortcuts-dialog" aria-label="Schließen"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-x"/></svg></button></div>
     <div class="dialog-scroll"><dl class="shortcut-list"><div><dt><kbd>N</kbd></dt><dd>Timer-Eingabe fokussieren</dd></div><div><dt><kbd>Enter</kbd></dt><dd>Timer oder Favorit starten</dd></div><div><dt><kbd>#1</kbd>–<kbd>#0</kbd></dt><dd>Favorit über die Eingabe starten</dd></div><div><dt><kbd>Esc</kbd></dt><dd>Eingabe leeren; sonst Fokus verlassen / zur Eingabe zurück</dd></div><div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Zwischen angezeigten Timern wechseln</dd></div><div><dt><kbd>R</kbd></dt><dd>Zuletzt beendeten Timer wiederholen</dd></div><div><dt><kbd>P</kbd></dt><dd>Angezeigten Timer pausieren/fortsetzen</dd></div><div><dt><kbd>S</kbd></dt><dd>Angezeigten Timer beenden (mit Bestätigung)</dd></div><div><dt><kbd>?</kbd></dt><dd>Diese Hilfe öffnen</dd></div></dl><p class="subtle">Shortcuts und Pfeiltasten funktionieren außerhalb von Textfeldern und Dialogen. Esc funktioniert überall außerhalb von Dialogen; Tab navigiert zwischen Bedienelementen. In Bestätigungsdialogen wählt ← / → die Aktion.</p></div>
     <div class="form-actions edit-actions dialog-footer"><button type="button" data-close-dialog="shortcuts-dialog">Schließen</button></div>
   </dialog>
