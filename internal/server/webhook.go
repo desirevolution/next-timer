@@ -15,36 +15,43 @@ import (
 // AlarmWebhook delivers exactly one event type: timer.finished.
 // It does not block the timer engine and has intentionally no generic hooks.
 type AlarmWebhook struct {
-	url  string
-	http *http.Client
+	url         string
+	includeBody bool
+	http        *http.Client
 }
 
-func NewAlarmWebhook(url string) *AlarmWebhook {
-	return &AlarmWebhook{url: url, http: &http.Client{Timeout: 4 * time.Second}}
+func NewAlarmWebhook(url string, includeBody bool) *AlarmWebhook {
+	return &AlarmWebhook{url: url, includeBody: includeBody, http: &http.Client{Timeout: 4 * time.Second}}
 }
 
 func (h *AlarmWebhook) send(ctx context.Context, timer TimerView) error {
-	when := time.UnixMilli(timer.FinishedAtMS).UTC().Format(time.RFC3339Nano)
-	payload := struct {
-		Event     string    `json:"event"`
-		EventID   string    `json:"event_id"`
-		Timestamp string    `json:"timestamp"`
-		Timer     TimerView `json:"timer"`
-	}{
-		Event:     "timer.finished",
-		EventID:   timer.ID + "-" + strconv.FormatInt(timer.FinishedAtMS, 10),
-		Timestamp: when,
-		Timer:     timer,
+	var body io.Reader
+	if h.includeBody {
+		when := time.UnixMilli(timer.FinishedAtMS).UTC().Format(time.RFC3339Nano)
+		payload := struct {
+			Event     string    `json:"event"`
+			EventID   string    `json:"event_id"`
+			Timestamp string    `json:"timestamp"`
+			Timer     TimerView `json:"timer"`
+		}{
+			Event:     "timer.finished",
+			EventID:   timer.ID + "-" + strconv.FormatInt(timer.FinishedAtMS, 10),
+			Timestamp: when,
+			Timer:     timer,
+		}
+		b, err := json.Marshal(payload)
+		if err != nil {
+			return err
+		}
+		body = bytes.NewReader(b)
 	}
-	b, err := json.Marshal(payload)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, h.url, body)
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, h.url, bytes.NewReader(b))
-	if err != nil {
-		return err
+	if h.includeBody {
+		req.Header.Set("Content-Type", "application/json")
 	}
-	req.Header.Set("Content-Type", "application/json")
 	resp, err := h.http.Do(req)
 	if err != nil {
 		return err

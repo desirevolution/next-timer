@@ -1,6 +1,10 @@
 package config
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
 
 func TestAlarmWebhookValidation(t *testing.T) {
 	c, err := Defaults()
@@ -26,5 +30,47 @@ func TestAlarmWebhookEnvironment(t *testing.T) {
 	c, _, err := Read()
 	if err != nil || c.AlarmWebhook != "http://localhost:1880/timer" {
 		t.Fatalf("env override failed: %+v %v", c, err)
+	}
+}
+
+func TestAlarmWebhookBodyConfig(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("TIMER_ALARM_WEBHOOK_BODY", "true")
+	if err := os.Unsetenv("TIMER_ALARM_WEBHOOK_BODY"); err != nil {
+		t.Fatal(err)
+	}
+	check := func(want bool) {
+		t.Helper()
+		c, _, err := Read()
+		if err != nil || c.AlarmWebhookBody != want {
+			t.Fatalf("body = %t, want %t: %v", c.AlarmWebhookBody, want, err)
+		}
+	}
+	check(true)
+	path, err := ConfigPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	write := func(raw string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(`{"alarm_webhook_url":"http://localhost:1880/timer"}`)
+	check(true)
+	write(`{"alarm_webhook_body":false}`)
+	check(false)
+	t.Setenv("TIMER_ALARM_WEBHOOK_BODY", "true")
+	check(true)
+	write(`{"alarm_webhook_body":true}`)
+	t.Setenv("TIMER_ALARM_WEBHOOK_BODY", "false")
+	check(false)
+	t.Setenv("TIMER_ALARM_WEBHOOK_BODY", "invalid")
+	if _, _, err := Read(); err == nil {
+		t.Fatal("invalid boolean accepted")
 	}
 }

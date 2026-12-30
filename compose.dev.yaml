@@ -17,6 +17,7 @@ services:
       AWTRIX_FINISH_DURATION: "${AWTRIX_FINISH_DURATION:-5s}"
       AWTRIX_SYNC_LEAD: "${AWTRIX_SYNC_LEAD:-100ms}"
       TIMER_ALARM_WEBHOOK_URL: "${TIMER_ALARM_WEBHOOK_URL:-}"
+      TIMER_ALARM_WEBHOOK_BODY: "${TIMER_ALARM_WEBHOOK_BODY:-true}"
     volumes:
       - nexttimer_data:/data
 

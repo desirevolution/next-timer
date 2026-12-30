@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -34,7 +35,7 @@ func TestAlarmWebhookOnlyOnFinish(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := NewAlarmWebhook(endpoint.URL)
+	h := NewAlarmWebhook(endpoint.URL, true)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := h.Start(ctx, s)
@@ -82,10 +83,31 @@ func TestAlarmWebhookOnlyOnFinish(t *testing.T) {
 	}
 }
 
+func TestAlarmWebhookWithoutBody(t *testing.T) {
+	endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			t.Errorf("method = %s, want POST", r.Method)
+		}
+		if _, ok := r.Header["Content-Type"]; ok {
+			t.Errorf("unexpected Content-Type: %q", r.Header.Get("Content-Type"))
+		}
+		body, err := io.ReadAll(r.Body)
+		if err != nil || len(body) != 0 || r.ContentLength != 0 {
+			t.Errorf("expected empty body, got %q (length %d): %v", body, r.ContentLength, err)
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer endpoint.Close()
+	h := NewAlarmWebhook(endpoint.URL, false)
+	if err := h.send(context.Background(), TimerView{ID: "1", FinishedAtMS: time.Now().UnixMilli()}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestAlarmWebhookNon2xx(t *testing.T) {
 	ep := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusServiceUnavailable) }))
 	defer ep.Close()
-	h := NewAlarmWebhook(ep.URL)
+	h := NewAlarmWebhook(ep.URL, true)
 	if err := h.send(context.Background(), TimerView{ID: "1", FinishedAtMS: time.Now().UnixMilli()}); err == nil {
 		t.Fatal("HTTP 503 was ignored")
 	}
@@ -121,7 +143,7 @@ func TestSlowWebhookKeepsFinishesDuringStateTraffic(t *testing.T) {
 	defer endpoint.Close()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	done := NewAlarmWebhook(endpoint.URL).Start(ctx, s)
+	done := NewAlarmWebhook(endpoint.URL, true).Start(ctx, s)
 	finish := func() string {
 		timer := s.Start("alarm", time.Minute)
 		if _, err := s.Control(timer.ID, "adjust", -time.Hour); err != nil {

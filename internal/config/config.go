@@ -24,6 +24,7 @@ type Config struct {
 	AWTRIXFinishDuration    string  `json:"awtrix_finish_duration"`
 	AWTRIXSyncLead          string  `json:"awtrix_sync_lead"`
 	AlarmWebhook            string  `json:"alarm_webhook_url"`
+	AlarmWebhookBody        bool    `json:"alarm_webhook_body"`
 	FinishedTTL             string  `json:"finished_ttl"`
 }
 
@@ -50,7 +51,7 @@ func Defaults() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	return Config{URL: "http://127.0.0.1:8080", Listen: "127.0.0.1:8080", Data: data, FinishedTTL: "60s", AWTRIXFinishEffect: "Fireworks", AWTRIXFinishEffectSpeed: 1.0, AWTRIXFinishDuration: "5s", AWTRIXSyncLead: "100ms"}, nil
+	return Config{URL: "http://127.0.0.1:8080", Listen: "127.0.0.1:8080", Data: data, FinishedTTL: "60s", AWTRIXFinishEffect: "Fireworks", AWTRIXFinishEffectSpeed: 1.0, AWTRIXFinishDuration: "5s", AWTRIXSyncLead: "100ms", AlarmWebhookBody: true}, nil
 }
 func Read() (Config, string, error) {
 	defaults, err := Defaults()
@@ -66,11 +67,12 @@ func Read() (Config, string, error) {
 	if err == nil {
 		dec := json.NewDecoder(strings.NewReader(string(raw)))
 		dec.DisallowUnknownFields()
-		var file Config
+		file := Config{AlarmWebhookBody: defaults.AlarmWebhookBody}
 		if err = dec.Decode(&file); err != nil {
 			return Config{}, path, fmt.Errorf("config %s: %w", path, err)
 		}
-		// Read only defined values; zero/empty means default.
+		// For strings and numbers, zero/empty means default. The boolean
+		// is initialized above so an explicit false is preserved.
 		if file.URL != "" {
 			c.URL = file.URL
 		}
@@ -98,6 +100,7 @@ func Read() (Config, string, error) {
 		if file.AlarmWebhook != "" {
 			c.AlarmWebhook = file.AlarmWebhook
 		}
+		c.AlarmWebhookBody = file.AlarmWebhookBody
 		if file.FinishedTTL != "" {
 			c.FinishedTTL = file.FinishedTTL
 		}
@@ -134,6 +137,13 @@ func Read() (Config, string, error) {
 	}
 	if v, ok := os.LookupEnv("TIMER_ALARM_WEBHOOK_URL"); ok {
 		c.AlarmWebhook = v
+	}
+	if v, ok := os.LookupEnv("TIMER_ALARM_WEBHOOK_BODY"); ok {
+		includeBody, err := strconv.ParseBool(v)
+		if err != nil {
+			return Config{}, path, fmt.Errorf("TIMER_ALARM_WEBHOOK_BODY: %w", err)
+		}
+		c.AlarmWebhookBody = includeBody
 	}
 	if v, ok := os.LookupEnv("TIMER_FINISHED_TTL"); ok {
 		c.FinishedTTL = v

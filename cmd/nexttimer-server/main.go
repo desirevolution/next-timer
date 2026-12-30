@@ -92,6 +92,7 @@ func serve(c config.Config, args []string) error {
 	data := flags.String("data", c.Data, "Vorlagen-Datei")
 	awtrix := flags.String("awtrix", c.AWTRIX, "AWTRIX-NG-HTTP-URL")
 	alarmWebhook := flags.String("alarm-webhook", c.AlarmWebhook, "Optionaler HTTP-Webhook bei timer.finished")
+	alarmWebhookBody := flags.Bool("alarm-webhook-body", c.AlarmWebhookBody, "Alarm-Webhook mit JSON-Body senden")
 	finishEffect := flags.String("awtrix-finish-effect", c.AWTRIXFinishEffect, "AWTRIX-Effekt bei Timer-Ende (z.B. Fireworks, ColorWaves, none)")
 	finishEffectSpeed := flags.Float64("awtrix-finish-effect-speed", c.AWTRIXFinishEffectSpeed, "AWTRIX Effektgeschwindigkeit (0.1..10)")
 	finishDuration := flags.Duration("awtrix-finish-duration", mustDuration(c.AWTRIXFinishDuration), "AWTRIX Fertig-Meldung anzeigen (z.B. 10s)")
@@ -131,7 +132,7 @@ func serve(c config.Config, args []string) error {
 		}
 	}()
 	if strings.TrimSpace(*alarmWebhook) != "" {
-		server.NewAlarmWebhook(*alarmWebhook).Start(ctx, service)
+		server.NewAlarmWebhook(*alarmWebhook, *alarmWebhookBody).Start(ctx, service)
 		log.Print("Alarm-Webhook aktiviert (nur timer.finished)")
 	}
 	if strings.TrimSpace(*awtrix) != "" {

@@ -172,6 +172,7 @@ See [`.env.example`](.env.example) for all Docker settings. Main options:
 | `AWTRIX_URL` | Optional AWTRIX NG integration |
 | `AWTRIX_FINISH_EFFECT` | Effect displayed when a timer expires |
 | `TIMER_ALARM_WEBHOOK_URL` | Optional POST webhook for `timer.finished` |
+| `TIMER_ALARM_WEBHOOK_BODY` | Send JSON payload (default `true`); `false` sends an empty POST |
 
 AWTRIX and webhook are disabled when their URLs are empty. The webhook fires for regular expiry, not manual stop. To build binaries, use **Go 1.26+**:
 
@@ -184,6 +185,8 @@ go build -o nexttimer ./cmd/nexttimer
 Or build Linux AMD64/ARM64 binaries with `./scripts/build-binaries-docker.sh`.
 
 ### Alarm webhook delivery
+
+By default, the webhook sends a JSON body containing the event, event ID, timestamp and timer. Set `TIMER_ALARM_WEBHOOK_BODY=false` to send a POST without a request body or Content-Type header. This does not disable the webhook or change when it fires. For a standalone server, the equivalent settings are `"alarm_webhook_body": false` in config.json or `nexttimer-server serve --alarm-webhook-body=false`.
 
 Each configured webhook processes completed timers in order, independently of UI updates. A slow endpoint can have one request in flight and 64 alarms waiting in memory. When full, the queue keeps pending alarms and logs the dropped incoming alarm with its timer ID and finish time. Each POST has a four-second timeout. Failed requests are logged without automatic retries. Shutdown or restart can discard outstanding alarms.
 
