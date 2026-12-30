@@ -1,4 +1,4 @@
-import {runExclusive} from './browser-lock.js?v=53';
+import {runExclusive} from './browser-lock.js?v=54';
 
 // Browser alarms are best effort: a closed tab/PWA cannot play scheduled audio.
 const DEFAULTS_KEY = 'nexttimer.browser-alarm-defaults.v1';

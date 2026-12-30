@@ -1,4 +1,4 @@
-import {runExclusive} from './browser-lock.js?v=53';
+import {runExclusive} from './browser-lock.js?v=54';
 
 // Local timers deliberately do not sync with NextTimer's Go service or AWTRIX.
 // Wall-clock deadlines survive reloads. Browsers cannot guarantee background alarms.

@@ -1,7 +1,7 @@
 // Browser-only favorite storage. The public API mirrors the small set of
 // template endpoints used by the shared NextTimer frontend; no HTTP is sent.
-import {runExclusive} from './browser-lock.js?v=53';
-import {parseTimerDuration,validStoredTimer} from './local-timers.js?v=53';
+import {runExclusive} from './browser-lock.js?v=54';
+import {parseTimerDuration,validStoredTimer} from './local-timers.js?v=54';
 
 const KEY = 'nexttimer.standalone.templates.v1';
 const BACKUP_VERSION = 1;

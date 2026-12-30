@@ -1,15 +1,15 @@
-import {createStateSync} from './state.js?v=53';
-import {createTimerView} from './timer-view.js?v=53';
-import {createFavoritesView} from './favorites.js?v=53';
-import {initProgressSettings} from './settings.js?v=53';
-import {initDisplayMode} from './display-mode.js?v=53';
-import {initShortcuts} from './shortcuts.js?v=53';
-import {RecentTimers} from './recent-timers.js?v=53';
-import {enableFavoriteSorting} from './favorite-sort.js?v=53';
-import {createStandaloneAPI} from './standalone-store.js?v=53';
-import {LocalTimers, durationMilliseconds, formatDurationText, parseAdjustment, adjustmentRemaining} from './local-timers.js?v=53';
-import {parseQuickTimer,parseQuickInput} from './quick-timer.js?v=53';
-import {alertFinished, initBrowserAlarms, getDefaults, saveDefaults, permission, requestNotifications, unlockAudio, playFinishSound} from './alerts.js?v=53';
+import {createStateSync} from './state.js?v=54';
+import {createTimerView} from './timer-view.js?v=54';
+import {createFavoritesView} from './favorites.js?v=54';
+import {initProgressSettings} from './settings.js?v=54';
+import {initDisplayMode} from './display-mode.js?v=54';
+import {initShortcuts} from './shortcuts.js?v=54';
+import {RecentTimers} from './recent-timers.js?v=54';
+import {enableFavoriteSorting} from './favorite-sort.js?v=54';
+import {createStandaloneAPI} from './standalone-store.js?v=54';
+import {LocalTimers, durationMilliseconds, formatDurationText, parseAdjustment, adjustmentRemaining} from './local-timers.js?v=54';
+import {parseQuickTimer,parseQuickInput} from './quick-timer.js?v=54';
+import {alertFinished, initBrowserAlarms, getDefaults, saveDefaults, permission, requestNotifications, unlockAudio, playFinishSound} from './alerts.js?v=54';
 
 const $ = id => document.getElementById(id);
 const STANDALONE = document.documentElement.dataset.mode === 'standalone';

@@ -64,6 +64,29 @@ with sync_playwright() as pw:
             box=page.locator('#adjust-dialog .dialog-footer').bounding_box()
             assert box['y']+box['height']<=390
             page.evaluate("document.documentElement.style.removeProperty('--dialog-viewport-height')")
+        # Keyboard focus rings must fit inside the scroll viewport on every
+        # edge, including the final input when its error message is empty.
+        def assert_adjust_focus_visible(control):
+            control.focus()
+            page.wait_for_function("document.activeElement?.matches(':focus-visible')")
+            assert control.evaluate("""el => {
+                const c=getComputedStyle(el), r=el.getBoundingClientRect();
+                const sc=el.closest('.dialog-scroll'), s=sc.getBoundingClientRect();
+                const extent=parseFloat(c.outlineWidth)+parseFloat(c.outlineOffset);
+                const left=s.left+sc.clientLeft, top=s.top+sc.clientTop;
+                return c.outlineStyle!=='none' && parseFloat(c.outlineWidth)>0 &&
+                    r.left-extent>=left-1 && r.right+extent<=left+sc.clientWidth+1 &&
+                    r.top-extent>=top-1 && r.bottom+extent<=top+sc.clientHeight+1;
+            }"""), f"Clipped adjustment focus at {width}px"
+        page.keyboard.press('Tab')
+        assert_adjust_focus_visible(page.locator('[data-adjust-delta="-10s"]'))
+        assert_adjust_focus_visible(page.locator('#adjust-input'))
+        if width<=480:
+            page.evaluate("document.documentElement.style.setProperty('--dialog-viewport-height','390px')")
+            # The input must also remain reachable above the software keyboard.
+            page.locator('[data-adjust-delta="-10s"]').focus()
+            assert_adjust_focus_visible(page.locator('#adjust-input'))
+            page.evaluate("document.documentElement.style.removeProperty('--dialog-viewport-height')")
         page.locator('#adjust-input').fill('+-1m')
         assert page.locator('#adjust-submit').is_disabled()
         page.locator('#adjust-input').fill('+2m30s')

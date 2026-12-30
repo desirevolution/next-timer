@@ -437,6 +437,10 @@ kbd{display:inline-block;border:1px solid #5d748a;border-radius:5px;padding:2px 
 .timer-menu-actions{position:absolute;z-index:15;top:calc(100% + 6px);right:0;display:grid;gap:4px;width:max-content;max-width:calc(100vw - 42px);padding:6px;border:1px solid var(--stroke);border-radius:12px;background:var(--panel);box-shadow:0 12px 30px #0008}
 .timer-menu-actions button{display:flex;align-items:center;gap:8px;text-align:left;white-space:normal;min-height:44px}
 .adjust-dialog{width:min(520px,calc(100vw - 30px))}
+/* Keep the keyboard focus outline inside the scrollable viewport, even
+   for the full-width input at the bottom of the dialog. */
+.adjust-dialog .dialog-scroll{padding:6px;scroll-padding:6px;scrollbar-gutter:auto}
+.adjust-dialog .dialog-scroll :is(input,button):focus-visible{outline-offset:1px}
 .adjust-name{overflow-wrap:anywhere;font-weight:650;margin:4px 0 12px}
 .adjust-readout{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:14px}
 .adjust-readout>div{background:var(--panel2);border-radius:10px;padding:10px;display:grid;gap:4px;min-width:0}
@@ -462,7 +466,7 @@ kbd{display:inline-block;border:1px solid #5d748a;border-radius:5px;padding:2px 
     max-height:calc(var(--dialog-viewport-height,100dvh) - 24px);
     border-radius:16px;
   }
-  .adjust-dialog .dialog-scroll{flex:0 1 auto;scrollbar-gutter:auto}
+  .adjust-dialog .dialog-scroll{flex:0 1 auto}
 }
 
 

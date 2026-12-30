@@ -1,5 +1,5 @@
-import {runExclusive} from './browser-lock.js?v=53';
-import {durationMilliseconds} from './local-timers.js?v=53';
+import {runExclusive} from './browser-lock.js?v=54';
+import {durationMilliseconds} from './local-timers.js?v=54';
 
 // Browser-local, durable recent timer configurations. Never persists active timers.
 const STORAGE_KEY='nexttimer.recent-timers.v1';

@@ -21,7 +21,7 @@ with sync_playwright() as pw:
         sections=page.locator('.settings-scroll > details')
         assert sections.count()==4
         assert sections.evaluate_all('els=>els.map(e=>e.open)')==[True,False,False,False]
-        assert page.locator('#settings-version').inner_text()=='dev-v53'
+        assert page.locator('#settings-version').inner_text()=='dev-v54'
         page.locator('#settings-shortcuts').focus();page.keyboard.press('Enter')
         assert page.locator('#shortcuts-dialog').is_visible()
         page.keyboard.press('Escape')
